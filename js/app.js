@@ -52,13 +52,16 @@
 
     var cfg = U.getRuntimeConfig();
     var pill = U.byId('authConfigStatus');
+    var connectBtn = U.byId('btnOpenConnectModal');
     if (cfg.APPS_SCRIPT_URL && cfg.GOOGLE_CLIENT_ID) {
-      pill.textContent = '● Servidor conectado';
+      pill.textContent = '● Listo para ingresar';
       pill.classList.add('ready');
+      if (connectBtn) connectBtn.classList.add('hidden');
       initGoogleSignInButton(cfg.GOOGLE_CLIENT_ID);
     } else {
-      pill.textContent = '● Falta configurar servidor (puedes usar Demo)';
+      pill.textContent = '● Falta configurar servidor';
       pill.classList.remove('ready');
+      if (connectBtn) connectBtn.classList.remove('hidden');
       U.byId('googleSignInBtn').innerHTML = '';
     }
   }
@@ -357,11 +360,6 @@
     });
     U.byId('qaEstudio').addEventListener('click', function () {
       switchTab('salud'); window.SaludModule.switchSubtab('estudios'); window.SaludModule.openEstModal();
-    });
-
-    U.byId('btnEnterDemo').addEventListener('click', function () {
-      API.saveSession({ mode: 'demo' });
-      syncFromServer(false);
     });
 
     U.byId('btnOpenConnectModal').addEventListener('click', function () {
