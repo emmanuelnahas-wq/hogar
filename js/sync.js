@@ -348,6 +348,8 @@
         if (st.user) {
           if (p.notif_email !== undefined) st.user.notif_email = Boolean(p.notif_email);
           if (p.notif_push !== undefined) st.user.notif_push = Boolean(p.notif_push);
+          if (p.alertas_personas !== undefined) st.user.alertas_personas = String(p.alertas_personas);
+          if (p.notif_eventos_otros !== undefined) st.user.notif_eventos_otros = Boolean(p.notif_eventos_otros);
         }
         break;
       case 'usuarios_save':

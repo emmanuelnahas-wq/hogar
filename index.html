@@ -47,7 +47,7 @@
           <div class="brand-icon"><img src="./icons/icon-192.png" alt="HOGAR" /></div>
           <div>
             HOGAR
-            <span class="brand-sub">Organizador Familiar</span>
+            <span class="header-sync-mini" id="headerSyncText" title="Toca para sincronizar">● Al día</span>
           </div>
         </div>
 
@@ -57,6 +57,7 @@
               <polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/>
               <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
             </svg>
+            <span id="syncDot" class="sync-dot"></span>
           </button>
           <button type="button" class="icon-btn" id="btnAlarmToggle" title="Alertas de medicación en la app" aria-label="Alarmas">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -86,22 +87,35 @@
     </header>
 
     <main class="main-container">
-      <div class="status-row">
-        <span class="text-muted" id="saludAlarmStatusLabel">Alertas en app: desactivadas</span>
-        <span class="sync-pill" id="syncIndicator">● Conectando...</span>
-      </div>
 
       <!-- ===== VISTA: HOY ===== -->
       <section id="view-hoy" class="view-section active">
         <div class="hero-banner">
-          <div>
-            <h2 id="hoyGreeting">Hola</h2>
-            <div class="patient-meta" style="text-transform:capitalize" id="hoyDateSub"></div>
-          </div>
-          <span class="badge badge-teal">HOGAR v2.0</span>
+          <h2 id="hoyGreeting">Hola</h2>
+          <button type="button" class="hoy-date-toggle" id="btnHoyDateToggle" aria-expanded="false">📅 <span id="hoyDateCompact"></span> ▾</button>
         </div>
 
-        <div id="hoyStatsGrid" class="stats-grid"></div>
+        <div class="card hoy-cal-panel hidden" id="hoyCalendarPanel">
+          <div class="cal-nav">
+            <button type="button" class="icon-btn" id="btnHoyCalPrev" aria-label="Mes anterior">‹</button>
+            <div class="cal-range-label" id="hoyCalMonthLabel"></div>
+            <button type="button" class="btn btn-sm btn-outline" id="btnHoyCalToday">Hoy</button>
+            <button type="button" class="icon-btn" id="btnHoyCalNext" aria-label="Mes siguiente">›</button>
+          </div>
+          <div class="month-weekdays"><div>Lun</div><div>Mar</div><div>Mié</div><div>Jue</div><div>Vie</div><div>Sáb</div><div>Dom</div></div>
+          <div class="month-grid" id="hoyCalGrid"></div>
+          <div class="cal-legend">
+            <span class="legend-item"><span class="dot dot-med"></span> Salud</span>
+            <span class="legend-item"><span class="dot dot-task"></span> Tarea</span>
+            <span class="legend-item"><span class="dot dot-event"></span> Evento</span>
+            <span class="legend-item"><span class="dot dot-pay"></span> Pago</span>
+            <span class="legend-item"><span class="dot dot-manto"></span> Hogar/Auto</span>
+          </div>
+          <div class="mt-2">
+            <div style="font-weight:800;font-size:0.92rem;margin-bottom:0.45rem;text-transform:capitalize" id="hoyCalDayTitle"></div>
+            <div id="hoyCalDayDetails"></div>
+          </div>
+        </div>
 
         <div class="quick-actions-grid">
           <button type="button" class="quick-action-tile" id="qaEventual"><span class="qa-icon">💊</span><span>Toma rápida</span></button>
@@ -141,14 +155,25 @@
 
       <!-- ===== VISTA: SALUD ===== -->
       <section id="view-salud" class="view-section">
-        <div class="patient-bar">
-          <div class="patient-selector-wrap">
-            <select id="saludPatientSelect" class="patient-selector" aria-label="Seleccionar persona"></select>
+        <div class="person-strip" id="saludPersonStrip">
+          <div class="person-strip-row">
+            <button type="button" class="person-strip-toggle" id="btnSaludPersonToggle" aria-label="Ver detalles de la persona">
+              <span class="person-strip-chevron" id="saludPersonChevron">▸</span>
+              <span class="person-strip-name" id="saludPersonName">Sin persona</span>
+              <span class="person-strip-age" id="saludPersonAge"></span>
+              <span id="saludPersonAllergyDot" class="hidden" title="Tiene alergias" style="color:var(--danger);font-size:0.9rem">⚠️</span>
+            </button>
+            <div class="person-strip-actions">
+              <label class="person-icon-btn icon-select-wrap" title="Cambiar persona" aria-label="Cambiar persona">
+                ⇄
+                <select id="saludPatientSelect" aria-label="Seleccionar persona"></select>
+              </label>
+              <button type="button" class="person-icon-btn" id="btnSaludEditCurrentPerfil" title="Editar persona" aria-label="Editar persona">✏️</button>
+              <button type="button" class="person-icon-btn primary" id="btnSaludQuickAddPerfil" title="Nueva persona" aria-label="Nueva persona">＋</button>
+            </div>
           </div>
-          <button type="button" class="btn btn-sm btn-primary" id="btnSaludQuickAddPerfil" style="flex-shrink:0">+ Persona</button>
+          <div class="person-strip-details hidden" id="saludPersonDetails"></div>
         </div>
-
-        <div id="saludPatientBanner" class="hero-banner"></div>
 
         <div class="subtab-bar" role="tablist">
           <button type="button" class="subtab-btn active" data-salud-tab="hoy">Hoy</button>

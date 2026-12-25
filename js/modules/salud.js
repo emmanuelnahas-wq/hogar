@@ -29,6 +29,7 @@
   var currentAlarmDose = null;
   var alarmTimer = null;
   var pendingEstudioFile = null;
+  var personStripExpanded = false;
 
   try {
     var tRaw = U.safeGet(TRIGGERED_KEY);
@@ -62,8 +63,16 @@
   function getTomaMap(medId) {
     var map = {};
     getSaludData().tomas.forEach(function (t) {
-      if (!t.es_eventual && t.medicacion_id === medId && t.clave_dosis) {
-        map[t.clave_dosis] = t;
+      if (!t.es_eventual && t.medicacion_id === medId) {
+        if (t.clave_dosis) {
+          var cleanClave = String(t.clave_dosis).replace(/^'/, '');
+          map[cleanClave] = t;
+        }
+        var f = String(t.fecha || '').slice(0, 10);
+        var h = String(t.hora_programada || '').slice(0, 5);
+        if (f && h) {
+          map[f + 'T' + h] = t;
+        }
       }
     });
     return map;
@@ -248,42 +257,56 @@
 
   function renderPatientHeader(patient) {
     var sel = U.byId('saludPatientSelect');
-    var banner = U.byId('saludPatientBanner');
+    var nameEl = U.byId('saludPersonName');
+    var ageEl = U.byId('saludPersonAge');
+    var algDot = U.byId('saludPersonAllergyDot');
+    var chev = U.byId('saludPersonChevron');
+    var details = U.byId('saludPersonDetails');
+    var editBtn = U.byId('btnSaludEditCurrentPerfil');
     var perfiles = getSaludData().perfiles;
 
     if (!patient) {
-      sel.innerHTML = '<option value="">Sin personas</option>';
-      sel.disabled = true;
-      banner.innerHTML =
-        '<div><h2>Sin persona seleccionada</h2>' +
-        '<div class="patient-meta">Crea un perfil familiar para organizar medicación, antecedentes y estudios.</div></div>' +
-        '<button type="button" class="btn btn-primary btn-sm" id="btnBannerAddPerfil">+ Nueva Persona</button>';
-      var b = U.byId('btnBannerAddPerfil');
-      if (b) b.addEventListener('click', function () { openPerfilModal(); });
+      if (sel) { sel.innerHTML = '<option value="">Sin personas</option>'; sel.disabled = true; }
+      if (nameEl) nameEl.textContent = 'Sin persona seleccionada';
+      if (ageEl) ageEl.textContent = '';
+      if (algDot) algDot.classList.add('hidden');
+      if (editBtn) editBtn.classList.add('hidden');
+      if (details) {
+        details.classList.add('hidden');
+        details.innerHTML = '';
+      }
       return;
     }
 
-    sel.disabled = false;
-    sel.innerHTML = perfiles.map(function (p) {
-      return '<option value="' + U.escapeHtml(p.id) + '"' + (p.id === patient.id ? ' selected' : '') + '>' + U.escapeHtml(p.nombre) + '</option>';
-    }).join('');
+    if (sel) {
+      sel.disabled = false;
+      sel.innerHTML = perfiles.map(function (p) {
+        return '<option value="' + U.escapeHtml(p.id) + '"' + (p.id === patient.id ? ' selected' : '') + '>' + U.escapeHtml(p.nombre) + '</option>';
+      }).join('');
+    }
+    if (editBtn) editBtn.classList.remove('hidden');
 
-    var meta = [];
     var ageLbl = U.calculateAgeLabel(patient.fecha_nac);
-    if (ageLbl) meta.push(U.escapeHtml(ageLbl));
-    if (patient.dni) meta.push('DNI ' + U.escapeHtml(patient.dni));
-    if (patient.grupo_sanguineo) meta.push('Grupo ' + U.escapeHtml(patient.grupo_sanguineo));
-    var biometry = formatPesoAltura(patient);
-    if (biometry) meta.push(U.escapeHtml(biometry));
-    if (patient.obra_social) meta.push(U.escapeHtml(patient.obra_social));
+    var shortAge = ageLbl ? ageLbl.replace(' años', 'a').replace(' año', 'a').replace(' meses', 'm').replace(' mes', 'm') : '';
+    if (nameEl) nameEl.textContent = patient.nombre;
+    if (ageEl) ageEl.textContent = shortAge ? '· ' + shortAge : '';
+    var hasAllergies = Boolean(patient.alergias && String(patient.alergias).trim().toLowerCase() !== 'ninguna');
+    if (algDot) algDot.classList.toggle('hidden', !hasAllergies);
+    if (chev) chev.textContent = personStripExpanded ? '▾' : '▸';
 
-    banner.innerHTML =
-      '<div><h2>' + U.escapeHtml(patient.nombre) + (patient.usuario_email ? ' <span class="badge badge-pending" style="vertical-align:middle">Usuario</span>' : '') + '</h2>' +
-      '<div class="patient-meta">' +
-        '<span>' + (meta.join(' · ') || 'Sin datos adicionales') + '</span>' +
-        '<span class="allergy-badge">Alergias: ' + U.escapeHtml(patient.alergias || 'Ninguna') + '</span>' +
-      '</div></div>' +
-      '<button type="button" class="btn btn-outline btn-sm" data-salud-action="edit-perfil" data-id="' + U.escapeHtml(patient.id) + '">Editar perfil</button>';
+    if (details) {
+      details.classList.toggle('hidden', !personStripExpanded);
+      var rows = [];
+      if (ageLbl) rows.push('<div><strong>Edad:</strong> ' + U.escapeHtml(ageLbl) + '</div>');
+      if (patient.dni) rows.push('<div><strong>DNI:</strong> ' + U.escapeHtml(patient.dni) + '</div>');
+      if (patient.grupo_sanguineo) rows.push('<div><strong>Grupo sanguíneo:</strong> ' + U.escapeHtml(patient.grupo_sanguineo) + '</div>');
+      var biometry = formatPesoAltura(patient);
+      if (biometry) rows.push('<div><strong>Medidas:</strong> ' + U.escapeHtml(biometry) + '</div>');
+      if (patient.obra_social) rows.push('<div><strong>Obra social:</strong> ' + U.escapeHtml(patient.obra_social) + '</div>');
+      rows.push('<div><span class="allergy-badge">Alergias: ' + U.escapeHtml(patient.alergias || 'Ninguna') + '</span></div>');
+      if (patient.notas) rows.push('<div><strong>Notas:</strong> ' + U.escapeHtml(patient.notas) + '</div>');
+      details.innerHTML = rows.join('');
+    }
   }
 
   function renderHoy(patient) {
@@ -577,10 +600,8 @@
   function updateAlarmUI() {
     var btn = U.byId('btnAlarmToggle');
     var setBtn = U.byId('btnToggleAlarmFromSettings');
-    var status = U.byId('saludAlarmStatusLabel');
     if (btn) btn.classList.toggle('alarm-active', alarmsEnabled);
     if (setBtn) setBtn.textContent = alarmsEnabled ? 'Alertas activadas (desactivar)' : 'Activar alertas en la app';
-    if (status) status.textContent = alarmsEnabled ? 'Alertas en app: activas' : 'Alertas en app: desactivadas';
   }
 
   function render() {
@@ -799,6 +820,20 @@
     updateAlarmUI();
   }
 
+  function isPerfilFollowedByUser(perfil) {
+    var st = getState ? getState() : null;
+    var user = st && st.user;
+    if (!user) return true;
+    var myEmail = String(user.email || '').toLowerCase();
+    if (perfil.usuario_email && String(perfil.usuario_email).toLowerCase() === myEmail) return true;
+    var raw = user.alertas_personas !== undefined && user.alertas_personas !== ''
+      ? String(user.alertas_personas).trim()
+      : 'todas';
+    if (raw === 'todas') return true;
+    if (raw === 'ninguna') return false;
+    return raw.split(',').map(function (x) { return x.trim(); }).indexOf(perfil.id) !== -1;
+  }
+
   function checkDueAlarms() {
     if (!alarmsEnabled) return;
     var s = getSaludData();
@@ -807,6 +842,7 @@
 
     for (var i = 0; i < s.perfiles.length; i++) {
       var p = s.perfiles[i];
+      if (!isPerfilFollowedByUser(p)) continue;
       var due = getAllActiveDoses(p).find(function (d) {
         if (d.status !== 'pending' || d.date !== today || d.time !== hhmm) return false;
         return !triggeredAlarms[p.id + '_' + d.medId + '_' + d.key];
@@ -945,7 +981,15 @@
       render();
     });
 
-    // Botones principales de alta
+    // Botones principales de alta y barra compacta de persona
+    U.byId('btnSaludPersonToggle').addEventListener('click', function () {
+      personStripExpanded = !personStripExpanded;
+      renderPatientHeader(getActivePatient());
+    });
+    U.byId('btnSaludEditCurrentPerfil').addEventListener('click', function () {
+      var p = getActivePatient();
+      if (p) openPerfilModal(p.id);
+    });
     U.byId('btnSaludAddMedHoy').addEventListener('click', function () { openMedModal(); });
     U.byId('btnSaludAddMedTab').addEventListener('click', function () { openMedModal(); });
     U.byId('btnSaludAddEventual').addEventListener('click', openEventualModal);
@@ -1310,6 +1354,55 @@
     alarmTimer = setInterval(checkDueAlarms, 30000);
   }
 
+  function getAllPeopleDosesForRange(startISO, endISO) {
+    var s = getSaludData();
+    var out = [];
+    var perfilById = {};
+    s.perfiles.forEach(function (p) { perfilById[p.id] = p.nombre; });
+
+    s.medicaciones.forEach(function (m) {
+      if (m.archivado) return;
+      var dParts = String(m.fecha_inicio || '').split('-').map(Number);
+      var tParts = String(m.hora_inicio || '08:00').split(':').map(Number);
+      if (dParts.length !== 3 || tParts.length < 2) return;
+      var start = new Date(dParts[0], dParts[1] - 1, dParts[2], tParts[0], tParts[1], 0, 0);
+      var days = Math.max(1, Number(m.dias) || 1);
+      var freqHours = Math.max(1, Number(m.frecuencia_horas) || 8);
+      var end = new Date(start.getTime() + days * 24 * 60 * 60 * 1000);
+      var freqMs = freqHours * 60 * 60 * 1000;
+      var rangeStart = U.fromISO(startISO).getTime();
+      var rangeEnd = U.fromISO(endISO).getTime() + 24 * 60 * 60 * 1000 - 1;
+      if (end.getTime() < rangeStart || start.getTime() > rangeEnd) return;
+
+      var logs = getTomaMap(m.id);
+      var cur = new Date(start.getTime());
+      if (cur.getTime() < rangeStart) {
+        var steps = Math.floor((rangeStart - cur.getTime()) / freqMs);
+        cur = new Date(cur.getTime() + steps * freqMs);
+      }
+      var safety = 0;
+      while (cur < end && cur.getTime() <= rangeEnd && safety < 500) {
+        var isoDate = U.toISO(cur);
+        if (isoDate >= startISO && isoDate <= endISO) {
+          var isoTime = String(cur.getHours()).padStart(2, '0') + ':' + String(cur.getMinutes()).padStart(2, '0');
+          var key = isoDate + 'T' + isoTime;
+          var log = logs[key] || null;
+          out.push({
+            date: isoDate,
+            time: isoTime,
+            medName: m.nombre,
+            medDose: m.dosis,
+            personName: perfilById[m.perfil_id] || 'Persona',
+            status: log ? log.estado : 'pending'
+          });
+        }
+        cur = new Date(cur.getTime() + freqMs);
+        safety++;
+      }
+    });
+    return out;
+  }
+
   window.SaludModule = {
     init: init,
     render: render,
@@ -1318,6 +1411,7 @@
     openEventualModal: openEventualModal,
     openEstModal: openEstModal,
     openPerfilModal: openPerfilModal,
-    getTodaySummary: getTodaySummary
+    getTodaySummary: getTodaySummary,
+    getAllPeopleDosesForRange: getAllPeopleDosesForRange
   };
 })();

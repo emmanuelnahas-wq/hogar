@@ -776,6 +776,48 @@
     }
   }
 
+  var SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+  function loginWithGoogle(idToken) {
+    var cfg = U.getRuntimeConfig();
+    if (!cfg.APPS_SCRIPT_URL) return Promise.reject(new Error('Falta configurar la URL de Apps Script.'));
+    return fetch(cfg.APPS_SCRIPT_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'auth_login', token: idToken, payload: {} })
+    }).then(function (res) { return res.text(); }).then(function (text) {
+      var json;
+      try { json = JSON.parse(text); } catch (e) { throw new Error('Respuesta inesperada del servidor.'); }
+      if (!json.ok) {
+        var err = new Error(json.error || 'Error al iniciar sesión.');
+        err.code = json.code || 'SERVER_ERROR';
+        throw err;
+      }
+      var data = json.data || {};
+      if (data.sessionToken) {
+        saveSession({
+          mode: 'session',
+          sessionToken: data.sessionToken,
+          expiresAt: data.expiresAt || (Date.now() + SESSION_TTL_MS)
+        });
+      }
+      return data;
+    });
+  }
+
+  function logoutSession() {
+    var cfg = U.getRuntimeConfig();
+    var session = getSession();
+    var token = session && session.sessionToken ? session.sessionToken : '';
+    clearSession();
+    if (!cfg.APPS_SCRIPT_URL || !token) return Promise.resolve();
+    return fetch(cfg.APPS_SCRIPT_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'auth_logout', token: token, payload: {} })
+    }).catch(function () {});
+  }
+
   function apiCall(action, payload) {
     if (isDemoMode()) return runDemoAction(action, payload);
 
@@ -783,18 +825,28 @@
     if (!cfg.APPS_SCRIPT_URL) return Promise.reject(new Error('Falta configurar la URL de Apps Script.'));
 
     var session = getSession();
-    var token = session && session.idToken ? session.idToken : '';
+    var isPersistent = Boolean(session && session.mode === 'session' && session.sessionToken);
+    var token = isPersistent ? session.sessionToken : (session && session.idToken ? session.idToken : '');
+
     if (action !== 'ping') {
       if (!token) {
         var noTok = new Error('Debe iniciar sesión con Google.');
         noTok.code = 'TOKEN_MISSING';
         return Promise.reject(noTok);
       }
-      var exp = parseJwtExp(token);
-      if (exp && exp < Date.now() + 5000) {
-        var expErr = new Error('Tu sesión de Google expiró. Vuelve a iniciar sesión.');
-        expErr.code = 'TOKEN_EXPIRED';
-        return Promise.reject(expErr);
+      if (isPersistent) {
+        if (session.expiresAt && Number(session.expiresAt) < Date.now()) {
+          var expSes = new Error('Tu sesión expiró tras 7 días sin uso. Vuelve a iniciar sesión.');
+          expSes.code = 'TOKEN_EXPIRED';
+          return Promise.reject(expSes);
+        }
+      } else {
+        var exp = parseJwtExp(token);
+        if (exp && exp < Date.now() + 5000) {
+          var expErr = new Error('Tu sesión de Google expiró. Vuelve a iniciar sesión.');
+          expErr.code = 'TOKEN_EXPIRED';
+          return Promise.reject(expErr);
+        }
       }
     }
 
@@ -813,6 +865,11 @@
         var err = new Error(json.error || 'Error en el servidor.');
         err.code = json.code || 'SERVER_ERROR';
         throw err;
+      }
+      // Ventana deslizante local: renovar 7 días con cada uso exitoso
+      if (isPersistent && action !== 'ping') {
+        session.expiresAt = Date.now() + SESSION_TTL_MS;
+        saveSession(session);
       }
       return json.data;
     });
@@ -835,6 +892,8 @@
     isDemoMode: isDemoMode,
     isConfigured: isConfigured,
     parseJwtExp: parseJwtExp,
+    loginWithGoogle: loginWithGoogle,
+    logoutSession: logoutSession,
     apiCall: apiCall,
     getFileCached: getFileCached
   };

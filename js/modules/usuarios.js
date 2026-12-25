@@ -41,6 +41,24 @@
     var isAdmin = me.rol === 'admin';
 
     // Tarjeta de perfil / preferencias personales
+    var perfiles = (st.salud && st.salud.perfiles) || [];
+    var rawAlertas = me.alertas_personas !== undefined && me.alertas_personas !== '' ? String(me.alertas_personas).trim() : 'todas';
+    var todasAlertas = rawAlertas === 'todas';
+    var alertasList = rawAlertas === 'ninguna' ? [] : rawAlertas.split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+    var myEmail = String(me.email || '').toLowerCase();
+    var otrasPersonas = perfiles.filter(function (p) {
+      return !p.usuario_email || String(p.usuario_email).toLowerCase() !== myEmail;
+    });
+    var alertasHtml = otrasPersonas.length
+      ? '<div class="mt-1" style="font-size:0.84rem;font-weight:700;margin-bottom:0.35rem">Alertas de medicación de otras personas:</div>' +
+        '<div class="checkbox-grid">' +
+        otrasPersonas.map(function (p) {
+          var checked = todasAlertas || alertasList.indexOf(p.id) !== -1;
+          return '<label class="check-row"><input type="checkbox" name="prefAlertaPersona" value="' + U.escapeHtml(p.id) + '"' + (checked ? ' checked' : '') + ' /> ' + U.escapeHtml(p.nombre) + '</label>';
+        }).join('') +
+        '</div>'
+      : '';
+
     U.byId('myProfileCard').innerHTML =
       '<div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:0.85rem">' +
         '<div class="user-avatar" style="background:' + U.escapeHtml(me.color || '#0284c7') + '">' +
@@ -55,7 +73,9 @@
       '<div class="form-grid">' +
         '<label class="check-row"><input type="checkbox" id="prefNotifEmail"' + (me.notif_email ? ' checked' : '') + ' /> Resumen diario por email (8:00 hs)</label>' +
         '<label class="check-row"><input type="checkbox" id="prefNotifPush"' + (me.notif_push ? ' checked' : '') + ' /> Recibir alertas push</label>' +
+        '<label class="check-row full" style="grid-column:1/-1"><input type="checkbox" id="prefNotifEventosOtros"' + (U.toBool(me.notif_eventos_otros, true) ? ' checked' : '') + ' /> Avisarme sobre eventos y tareas de otros integrantes</label>' +
       '</div>' +
+      alertasHtml +
       '<div class="flex-wrap-gap mt-1">' +
         '<button type="button" class="btn btn-sm btn-primary" id="btnSaveMyPrefs">Guardar preferencias</button>' +
         '<button type="button" class="btn btn-sm btn-outline" id="btnEnableDeviceNotif">🔔 Activar en este celular</button>' +
@@ -63,11 +83,21 @@
       '</div>';
 
     U.byId('btnSaveMyPrefs').addEventListener('click', function () {
+      var checkedPersonas = [];
+      var allBoxes = document.querySelectorAll('input[name="prefAlertaPersona"]');
+      allBoxes.forEach(function (cb) { if (cb.checked) checkedPersonas.push(cb.value); });
+      var alertasVal = allBoxes.length === 0
+        ? 'todas'
+        : (checkedPersonas.length === allBoxes.length ? 'todas' : (checkedPersonas.length === 0 ? 'ninguna' : checkedPersonas.join(',')));
+
       SYNC.mutate('config_updatePrefs', {
         notif_email: U.byId('prefNotifEmail').checked,
-        notif_push: U.byId('prefNotifPush').checked
-      });
-      UI.showToast('Preferencias guardadas');
+        notif_push: U.byId('prefNotifPush').checked,
+        notif_eventos_otros: U.byId('prefNotifEventosOtros').checked,
+        alertas_personas: alertasVal
+      }, { immediate: true }).then(function () {
+        UI.showToast('Preferencias guardadas');
+      }).catch(function (err) { UI.showToast(err.message); });
     });
 
     U.byId('btnEnableDeviceNotif').addEventListener('click', function () {

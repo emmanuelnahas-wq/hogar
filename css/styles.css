@@ -447,29 +447,40 @@ button, input, select, textarea {
   display: flex;
   gap: 0.4rem;
   overflow-x: auto;
-  padding-bottom: 0.45rem;
-  margin-bottom: 0.75rem;
+  padding: 0.32rem;
+  margin-bottom: 0.8rem;
+  background: var(--bg-surface-alt);
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
   scrollbar-width: none;
 }
 .subtab-bar::-webkit-scrollbar { display: none; }
 
 .subtab-btn {
   flex-shrink: 0;
-  min-height: 38px;
-  padding: 0.4rem 0.85rem;
-  border-radius: 999px;
-  border: 1px solid var(--border);
+  min-height: 40px;
+  padding: 0.42rem 0.9rem;
+  border-radius: 9px;
+  border: 1.5px solid var(--border);
   background: var(--bg-surface);
-  color: var(--text-muted);
-  font-size: 0.84rem;
-  font-weight: 700;
+  color: var(--text-main);
+  font-size: 0.85rem;
+  font-weight: 800;
   cursor: pointer;
+  box-shadow: 0 2px 0 rgba(15, 23, 42, 0.08);
+  transition: background 0.15s ease, transform 0.08s ease;
+}
+
+.subtab-btn:active {
+  transform: translateY(1px);
+  box-shadow: none;
 }
 
 .subtab-btn.active {
   background: var(--primary);
-  border-color: var(--primary);
+  border-color: var(--primary-hover);
   color: #ffffff;
+  box-shadow: 0 2px 8px rgba(2, 132, 199, 0.35);
 }
 
 .salud-subview { display: none; }
@@ -1515,4 +1526,196 @@ textarea.form-control { min-height: 76px; resize: vertical; }
 .sync-pill.syncing {
   color: var(--primary);
   background: var(--primary-soft);
+}
+
+/* =========================================
+   V2.2: CABECERA MINIMALISTA, PERSONA COMPACTA
+   Y CALENDARIO UNIFICADO DE HOY
+   ========================================= */
+.header-sync-mini {
+  display: block;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--success);
+  letter-spacing: 0;
+  cursor: pointer;
+  line-height: 1.1;
+}
+.header-sync-mini.pending { color: var(--warning); }
+.header-sync-mini.syncing { color: var(--primary); }
+.header-sync-mini.offline { color: var(--danger); }
+
+.sync-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--success);
+  border: 1.5px solid var(--bg-surface);
+}
+.sync-dot.pending { background: var(--warning); }
+.sync-dot.syncing { background: var(--primary); }
+.sync-dot.offline { background: var(--danger); }
+
+/* Barra compacta contraíble de Persona en Salud */
+.person-strip {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-soft);
+  border-left: 4px solid var(--primary);
+  border-radius: var(--radius-md);
+  margin-bottom: 0.65rem;
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+.person-strip-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding: 0.45rem 0.5rem 0.45rem 0.65rem;
+  min-height: 48px;
+}
+
+.person-strip-toggle {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  text-align: left;
+  cursor: pointer;
+  padding: 0.2rem 0;
+}
+
+.person-strip-chevron {
+  font-size: 0.9rem;
+  color: var(--primary);
+  font-weight: 900;
+  flex-shrink: 0;
+}
+
+.person-strip-name {
+  font-weight: 800;
+  font-size: 0.98rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.person-strip-age {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.person-strip-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex-shrink: 0;
+}
+
+.person-icon-btn {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface-alt);
+  color: var(--text-main);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.95rem;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.person-icon-btn.primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+
+.icon-select-wrap {
+  position: relative;
+  overflow: hidden;
+}
+
+.icon-select-wrap select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.person-strip-details {
+  border-top: 1px solid var(--border-soft);
+  background: var(--bg-surface-alt);
+  padding: 0.65rem 0.85rem;
+  font-size: 0.84rem;
+  line-height: 1.55;
+}
+
+/* Botón de fecha resumida + Calendario unificado en Hoy */
+.hoy-date-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 40px;
+  padding: 0.4rem 0.85rem;
+  border-radius: 10px;
+  border: 1.5px solid var(--primary);
+  background: var(--bg-surface);
+  color: var(--primary);
+  font-weight: 800;
+  font-size: 0.88rem;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  text-transform: capitalize;
+}
+
+.hoy-cal-panel {
+  margin-bottom: 0.85rem;
+}
+
+.hoy-cal-day-dots {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px;
+}
+
+.dot-med { background: #0284c7; }
+.dot-task { background: #059669; }
+.dot-event { background: #7c3aed; }
+.dot-pay { background: #d97706; }
+.dot-manto { background: #dc2626; }
+
+.hoy-cal-detail-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-alt);
+  margin-bottom: 0.4rem;
+  font-size: 0.86rem;
+}
+
+.hoy-cal-detail-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-top: 5px;
+  flex-shrink: 0;
 }

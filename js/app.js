@@ -13,6 +13,9 @@
   var activeTab = 'hoy';
   var activeHogarSubtab = 'comidas';
   var isSyncing = false;
+  var hoyCalOpen = false;
+  var hoyCalSelectedDate = U.getTodayISO();
+  var hoyCalMonthDate = U.getTodayISO().slice(0, 7) + '-01';
 
   function getState() {
     return appState;
@@ -25,14 +28,18 @@
   }
 
   function updateSyncPill(status, label) {
-    var el = U.byId('syncIndicator');
-    if (!el) return;
-    el.classList.remove('demo', 'offline', 'pending', 'syncing');
-    if (status === 'demo') el.classList.add('demo');
-    if (status === 'offline') el.classList.add('offline');
-    if (status === 'pending') el.classList.add('pending');
-    if (status === 'syncing') el.classList.add('syncing');
-    el.textContent = label;
+    var txt = U.byId('headerSyncText');
+    var dot = U.byId('syncDot');
+    var cleanCls = status === 'pending' ? 'pending' : status === 'syncing' ? 'syncing' : status === 'offline' ? 'offline' : '';
+    if (txt) {
+      txt.classList.remove('pending', 'syncing', 'offline');
+      if (cleanCls) txt.classList.add(cleanCls);
+      txt.textContent = label || '● Al día';
+    }
+    if (dot) {
+      dot.classList.remove('pending', 'syncing', 'offline');
+      if (cleanCls) dot.classList.add(cleanCls);
+    }
   }
 
   function setAuthError(msg) {
@@ -121,21 +128,122 @@
     if (!skipRender) renderAll();
   }
 
+  function collectMonthActivities(year, month) {
+    var firstISO = U.toISO(new Date(year, month, 1));
+    var lastISO = U.toISO(new Date(year, month + 1, 0));
+    var map = {};
+    function push(iso, type, label) {
+      if (!iso || iso < firstISO || iso > lastISO) return;
+      if (!map[iso]) map[iso] = [];
+      map[iso].push({ type: type, label: label });
+    }
+
+    if (hasAccess('salud') && window.SaludModule && window.SaludModule.getAllPeopleDosesForRange) {
+      window.SaludModule.getAllPeopleDosesForRange(firstISO, lastISO).forEach(function (d) {
+        var stIcon = d.status === 'taken' ? '✓ ' : d.status === 'skipped' ? '✕ ' : '';
+        push(d.date, 'med', stIcon + d.time + ' hs · ' + d.personName + ': ' + d.medName + ' (' + d.medDose + ')');
+      });
+    }
+    if (hasAccess('agenda') && appState && appState.agenda) {
+      (appState.agenda.tareas || []).forEach(function (t) {
+        if (t.fecha_limite) push(String(t.fecha_limite).slice(0, 10), 'task', (t.estado === 'hecha' ? '✓ ' : '') + 'Tarea: ' + t.titulo);
+      });
+      (appState.agenda.eventos || []).forEach(function (ev) {
+        if (ev.fecha_inicio) push(String(ev.fecha_inicio).slice(0, 10), 'event', (ev.hora_inicio ? ev.hora_inicio + ' hs · ' : '') + 'Evento: ' + ev.titulo);
+      });
+    }
+    if (hasAccess('gastos') && appState && appState.gastos) {
+      (appState.gastos.gastos || []).forEach(function (g) {
+        var f = String(g.fecha_vencimiento || g.fecha_pago || '').slice(0, 10);
+        if (f) push(f, 'pay', (g.estado === 'pagado' ? '✓ Pagado: ' : 'Pago: ') + g.concepto + ' (' + U.formatCurrency(g.monto, g.moneda) + ')');
+      });
+    }
+    if (hasAccess('mantenimiento') && appState && appState.mantenimiento) {
+      var actById = {};
+      (appState.mantenimiento.activos || []).forEach(function (a) {
+        actById[a.id] = a.nombre;
+        if (a.seguro_vence) push(String(a.seguro_vence).slice(0, 10), 'manto', 'Seguro vence · ' + a.nombre);
+        if (a.vtv_vence) push(String(a.vtv_vence).slice(0, 10), 'manto', 'VTV vence · ' + a.nombre);
+      });
+      (appState.mantenimiento.mantenimientos || []).forEach(function (m) {
+        if (m.prox_fecha) push(String(m.prox_fecha).slice(0, 10), 'manto', 'Service · ' + (actById[m.activo_id] || '') + ': ' + m.titulo);
+      });
+    }
+    return map;
+  }
+
+  function renderHoyCalendar() {
+    var panel = U.byId('hoyCalendarPanel');
+    var toggleBtn = U.byId('btnHoyDateToggle');
+    if (!panel || !toggleBtn) return;
+
+    panel.classList.toggle('hidden', !hoyCalOpen);
+    toggleBtn.setAttribute('aria-expanded', hoyCalOpen ? 'true' : 'false');
+    if (!hoyCalOpen) return;
+
+    var base = U.fromISO(hoyCalMonthDate);
+    var year = base.getFullYear();
+    var month = base.getMonth();
+    U.byId('hoyCalMonthLabel').textContent = base.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
+
+    var actMap = collectMonthActivities(year, month);
+    var todayISO = U.getTodayISO();
+    var firstDay = new Date(year, month, 1);
+    var lastDay = new Date(year, month + 1, 0);
+    var offset = (firstDay.getDay() + 6) % 7;
+
+    var html = '';
+    for (var i = 0; i < offset; i++) html += '<div class="month-cell empty"></div>';
+    for (var d = 1; d <= lastDay.getDate(); d++) {
+      var iso = U.toISO(new Date(year, month, d));
+      var items = actMap[iso] || [];
+      var typesPresent = {};
+      items.forEach(function (it) { typesPresent[it.type] = true; });
+      var dots = ['med', 'task', 'event', 'pay', 'manto'].filter(function (t) { return typesPresent[t]; })
+        .map(function (t) { return '<span class="dot dot-' + t + '"></span>'; }).join('');
+      html +=
+        '<div class="month-cell ' + (iso === todayISO ? 'today' : '') + ' ' + (iso === hoyCalSelectedDate ? 'selected' : '') + '" data-hoy-cal-day="' + iso + '">' +
+          '<span class="month-day-num">' + d + '</span>' +
+          '<div class="hoy-cal-day-dots">' + dots + '</div>' +
+        '</div>';
+    }
+    U.byId('hoyCalGrid').innerHTML = html;
+
+    // Detalle del día seleccionado
+    U.byId('hoyCalDayTitle').textContent = U.formatDateLongEs(hoyCalSelectedDate);
+    var dayItems = actMap[hoyCalSelectedDate] || [];
+    var selDateObj = U.fromISO(hoyCalSelectedDate);
+    var selMon = U.getMondayISO(selDateObj);
+    var selDayIdx = selDateObj.getDay() === 0 ? 6 : selDateObj.getDay() - 1;
+    var mealItems = [];
+    if (hasAccess('comidas') && appState && appState.comidas) {
+      (appState.comidas.plan || []).forEach(function (pl) {
+        if (pl.semana_inicio === selMon && Number(pl.dia_semana) === selDayIdx && pl.menu_nombre) {
+          mealItems.push({ type: 'event', label: '🍽️ ' + pl.momento + ': ' + pl.menu_nombre });
+        }
+      });
+    }
+    var combined = mealItems.concat(dayItems);
+    U.byId('hoyCalDayDetails').innerHTML = combined.length
+      ? combined.map(function (it) {
+          return '<div class="hoy-cal-detail-item"><span class="hoy-cal-detail-dot dot-' + it.type + '"></span><span>' + U.escapeHtml(it.label) + '</span></div>';
+        }).join('')
+      : '<div class="text-muted">Sin actividades registradas para este día.</div>';
+  }
+
   function renderHoyDashboard() {
     if (!appState || !appState.user) return;
     var name = appState.user.apodo || (appState.user.nombre || '').split(' ')[0] || 'Hola';
     U.byId('hoyGreeting').textContent = 'Hola, ' + name;
-    U.byId('hoyDateSub').textContent = U.formatDateLongEs(U.getTodayISO());
+    var compactDate = new Date().toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '');
+    U.byId('hoyDateCompact').textContent = compactDate;
 
     var sSummary = hasAccess('salud') && window.SaludModule ? window.SaludModule.getTodaySummary() : { totalDoses: 0, takenDoses: 0, pendingCount: 0, nextDoses: [] };
     var aSummary = hasAccess('agenda') && window.AgendaModule ? window.AgendaModule.getHoySummary() : { totalPendientes: 0, misTareas: [], proximosEventos: [] };
     var mAlerts = hasAccess('mantenimiento') && window.MantenimientoModule ? window.MantenimientoModule.getUpcomingAlerts() : [];
     var gAlerts = hasAccess('gastos') && window.GastosModule ? window.GastosModule.getUpcomingPayments() : [];
 
-    U.byId('hoyStatsGrid').innerHTML =
-      '<div class="stat-card"><div class="stat-value">' + sSummary.pendingCount + '</div><div class="stat-label">Tomas pend.</div></div>' +
-      '<div class="stat-card"><div class="stat-value">' + aSummary.totalPendientes + '</div><div class="stat-label">Tareas pend.</div></div>' +
-      '<div class="stat-card"><div class="stat-value" style="color:' + ((mAlerts.length + gAlerts.length) ? 'var(--warning)' : 'var(--primary)') + '">' + (mAlerts.length + gAlerts.length) + '</div><div class="stat-label">Vencimientos</div></div>';
+    renderHoyCalendar();
 
     // Comidas de hoy
     var comidasCard = U.byId('hoyComidasCard');
@@ -275,9 +383,20 @@
             return;
           }
           setAuthError('');
-          API.saveSession({ mode: 'google', idToken: resp.credential });
-          UI.showToast('Verificando acceso...');
-          syncFromServer(false);
+          UI.showToast('Iniciando sesión...');
+          API.loginWithGoogle(resp.credential).then(function (loginRes) {
+            if (loginRes && loginRes.bootstrap) {
+              appState = loginRes.bootstrap;
+              saveCache(appState);
+              updateSyncPill('ok', '● Al día');
+              showAppShell();
+            } else {
+              syncFromServer(false);
+            }
+          }).catch(function (err) {
+            API.clearSession();
+            setAuthError(err.message || 'No se pudo iniciar sesión.');
+          });
         }
       });
       slot.innerHTML = '';
@@ -296,7 +415,7 @@
   }
 
   function logout() {
-    API.clearSession();
+    API.logoutSession();
     U.safeRemove(U.CACHE_KEY);
     appState = null;
     try {
@@ -318,8 +437,34 @@
 
     U.byId('btnThemeToggle').addEventListener('click', UI.toggleTheme);
     U.byId('btnSync').addEventListener('click', function () { syncFromServer(true); });
-    U.byId('syncIndicator').addEventListener('click', function () {
-      if (window.HogarSync && window.HogarSync.getPendingCount() > 0) syncFromServer(true);
+    U.byId('headerSyncText').addEventListener('click', function () { syncFromServer(true); });
+
+    // Calendario desplegable de la pantalla Hoy
+    U.byId('btnHoyDateToggle').addEventListener('click', function () {
+      hoyCalOpen = !hoyCalOpen;
+      if (hoyCalOpen) hoyCalMonthDate = hoyCalSelectedDate.slice(0, 7) + '-01';
+      renderHoyCalendar();
+    });
+    U.byId('btnHoyCalPrev').addEventListener('click', function () {
+      var d = U.fromISO(hoyCalMonthDate); d.setMonth(d.getMonth() - 1);
+      hoyCalMonthDate = U.toISO(d).slice(0, 7) + '-01';
+      renderHoyCalendar();
+    });
+    U.byId('btnHoyCalNext').addEventListener('click', function () {
+      var d = U.fromISO(hoyCalMonthDate); d.setMonth(d.getMonth() + 1);
+      hoyCalMonthDate = U.toISO(d).slice(0, 7) + '-01';
+      renderHoyCalendar();
+    });
+    U.byId('btnHoyCalToday').addEventListener('click', function () {
+      hoyCalSelectedDate = U.getTodayISO();
+      hoyCalMonthDate = hoyCalSelectedDate.slice(0, 7) + '-01';
+      renderHoyCalendar();
+    });
+    U.byId('hoyCalGrid').addEventListener('click', function (e) {
+      var cell = e.target.closest('[data-hoy-cal-day]');
+      if (!cell) return;
+      hoyCalSelectedDate = cell.dataset.hoyCalDay;
+      renderHoyCalendar();
     });
 
     U.byId('btnNotifBell').addEventListener('click', function () {
@@ -460,6 +605,19 @@
     var session = API.getSession();
     if (session && session.mode === 'demo') {
       syncFromServer(false);
+    } else if (session && session.mode === 'session' && session.sessionToken) {
+      if (session.expiresAt && Number(session.expiresAt) < Date.now()) {
+        API.clearSession();
+        showAuthScreen('Tu sesión expiró tras 7 días sin uso. Vuelve a iniciar sesión.');
+      } else {
+        var cachedSes = loadCache();
+        if (cachedSes) {
+          appState = cachedSes;
+          updateSyncPill('ok', '● Al día');
+          showAppShell();
+        }
+        syncFromServer(false);
+      }
     } else if (session && session.idToken) {
       var exp = API.parseJwtExp(session.idToken);
       if (exp && exp < Date.now() + 5000) {
