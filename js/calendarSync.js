@@ -256,9 +256,81 @@
     U.triggerDownload(filename, content, 'text/calendar;charset=utf-8');
   }
 
+  function buildSingleEventBody(evento) {
+    var tz = getLocalTimeZone();
+    var startDate = evento.fecha_inicio || U.getTodayISO();
+    var endDate = evento.fecha_fin || startDate;
+    var hasTime = Boolean(evento.hora_inicio);
+    var body = {
+      summary: evento.titulo || 'Evento HOGAR',
+      description: [
+        evento.participantes ? 'Participantes: ' + evento.participantes : '',
+        evento.notas || '',
+        'Creado desde HOGAR'
+      ].filter(Boolean).join('\n'),
+      location: evento.lugar || ''
+    };
+    if (hasTime) {
+      var endTimeObj = evento.hora_fin
+        ? { date: endDate, time: evento.hora_fin }
+        : addMinutesToHHMM(startDate, evento.hora_inicio, 60);
+      body.start = { dateTime: startDate + 'T' + evento.hora_inicio + ':00', timeZone: tz };
+      body.end = { dateTime: endTimeObj.date + 'T' + endTimeObj.time + ':00', timeZone: tz };
+      body.reminders = { useDefault: false, overrides: [{ method: 'popup', minutes: 30 }] };
+    } else {
+      var eDate = U.fromISO(endDate);
+      eDate.setDate(eDate.getDate() + 1);
+      body.start = { date: startDate };
+      body.end = { date: U.toISO(eDate) };
+    }
+    return body;
+  }
+
+  function syncEventToGoogleCalendar(evento, userEmail) {
+    var body = buildSingleEventBody(evento);
+    return requestCalendarAccessToken(userEmail).then(function (accessToken) {
+      return createGoogleCalendarEvent(accessToken, body);
+    });
+  }
+
+  function downloadEventICS(evento) {
+    var startDate = evento.fecha_inicio || U.getTodayISO();
+    var startTime = evento.hora_inicio || '09:00';
+    var endInfo = evento.hora_fin
+      ? { date: evento.fecha_fin || startDate, time: evento.hora_fin }
+      : addMinutesToHHMM(startDate, startTime, 60);
+    var stamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+    var lines = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//HOGAR App//ES',
+      'CALSCALE:GREGORIAN',
+      'METHOD:PUBLISH',
+      'BEGIN:VEVENT',
+      'UID:' + (evento.id || U.uid('evt')) + '@hogar.app',
+      'DTSTAMP:' + stamp,
+      'DTSTART:' + toIcsLocal(startDate, startTime),
+      'DTEND:' + toIcsLocal(endInfo.date, endInfo.time),
+      'SUMMARY:' + icsEscape(evento.titulo || 'Evento HOGAR'),
+      evento.lugar ? 'LOCATION:' + icsEscape(evento.lugar) : '',
+      'DESCRIPTION:' + icsEscape((evento.participantes ? 'Participantes: ' + evento.participantes + '\n' : '') + (evento.notas || '')),
+      'BEGIN:VALARM',
+      'ACTION:DISPLAY',
+      'DESCRIPTION:' + icsEscape(evento.titulo || 'Evento HOGAR'),
+      'TRIGGER:-PT30M',
+      'END:VALARM',
+      'END:VEVENT',
+      'END:VCALENDAR'
+    ].filter(Boolean);
+    var safe = String(evento.titulo || 'evento').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 30);
+    U.triggerDownload('HOGAR_' + safe + '.ics', lines.join('\r\n'), 'text/calendar;charset=utf-8');
+  }
+
   window.HogarCalendar = {
     syncMedToGoogleCalendar: syncMedToGoogleCalendar,
     syncMedsListToGoogleCalendar: syncMedsListToGoogleCalendar,
+    syncEventToGoogleCalendar: syncEventToGoogleCalendar,
+    downloadEventICS: downloadEventICS,
     buildICS: buildICS,
     downloadICS: downloadICS
   };

@@ -23,7 +23,7 @@
     <div class="auth-card">
       <div class="auth-logo"><img src="./icons/icon-192.png" alt="HOGAR" /></div>
       <h1 class="auth-title">HOGAR</h1>
-      <p class="auth-subtitle">Salud, agenda, listas, mantenimiento y gastos de tu familia en un solo lugar.</p>
+      <p class="auth-subtitle">Salud, agenda, listas, comidas, vehículos y gastos de tu familia en un solo lugar.</p>
 
       <div id="authConfigStatus" class="auth-status-pill">● Verificando conexión...</div>
       <div id="authErrorBox" class="auth-error hidden"></div>
@@ -36,9 +36,9 @@
       <button type="button" class="btn btn-teal btn-block" id="btnEnterDemo">Probar en modo Demo local</button>
 
       <div class="auth-features">
-        <div>💊 Salud<br><span class="text-muted">Fase 1</span></div>
-        <div>📅 Agenda &amp; Listas<br><span class="text-muted">Fase 2</span></div>
-        <div>🚗 Hogar &amp; Gastos<br><span class="text-muted">Fase 3</span></div>
+        <div>❤️ Salud<br><span class="text-muted">Personas</span></div>
+        <div>📅 Agenda<br><span class="text-muted">&amp; Listas</span></div>
+        <div>🍽️ Comidas<br><span class="text-muted">🚗 &amp; Gastos</span></div>
       </div>
     </div>
   </section>
@@ -55,7 +55,7 @@
           <div class="brand-icon"><img src="./icons/icon-192.png" alt="HOGAR" /></div>
           <div>
             HOGAR
-            <span class="brand-sub">Organizador del Hogar</span>
+            <span class="brand-sub">Organizador Familiar</span>
           </div>
         </div>
 
@@ -106,37 +106,43 @@
             <h2 id="hoyGreeting">Hola</h2>
             <div class="patient-meta" style="text-transform:capitalize" id="hoyDateSub"></div>
           </div>
-          <span class="badge badge-teal">Fase 1 activa</span>
+          <span class="badge badge-teal">HOGAR v2.0</span>
         </div>
 
         <div id="hoyStatsGrid" class="stats-grid"></div>
 
         <div class="quick-actions-grid">
-          <button type="button" class="quick-action-tile" id="qaEventual">
-            <span class="qa-icon">💊</span>
-            <span>Toma rápida</span>
-          </button>
-          <button type="button" class="quick-action-tile" id="qaEstudio">
-            <span class="qa-icon">📄</span>
-            <span>Subir estudio</span>
-          </button>
-          <button type="button" class="quick-action-tile" id="qaMed">
-            <span class="qa-icon">⏰</span>
-            <span>+ Medicación</span>
-          </button>
+          <button type="button" class="quick-action-tile" id="qaEventual"><span class="qa-icon">💊</span><span>Toma rápida</span></button>
+          <button type="button" class="quick-action-tile" id="qaSuper"><span class="qa-icon">🛒</span><span>Listas</span></button>
+          <button type="button" class="quick-action-tile" id="qaTarea"><span class="qa-icon">✅</span><span>+ Tarea</span></button>
+          <button type="button" class="quick-action-tile" id="qaGasto"><span class="qa-icon">💸</span><span>+ Gasto</span></button>
+          <button type="button" class="quick-action-tile" id="qaComidas"><span class="qa-icon">🍽️</span><span>Comidas</span></button>
+          <button type="button" class="quick-action-tile" id="qaEstudio"><span class="qa-icon">📄</span><span>+ Estudio</span></button>
+        </div>
+
+        <div class="card hidden" id="hoyComidasCard">
+          <div class="card-header"><div class="card-title">🍽️ Comidas de hoy</div></div>
+          <div id="hoyComidasBody" style="font-size:0.92rem"></div>
         </div>
 
         <div class="card">
-          <div class="card-header">
-            <div class="card-title">Próximas tomas de hoy</div>
-          </div>
+          <div class="card-header"><div class="card-title">Próximas tomas de hoy</div></div>
           <div id="hoyNextDosesList" class="dose-list"></div>
         </div>
 
-        <div class="card">
-          <div class="card-header">
-            <div class="card-title">Últimas novedades</div>
+        <div class="cards-grid mt-1">
+          <div class="card">
+            <div class="card-header"><div class="card-title">Mis tareas y eventos</div></div>
+            <div id="hoyAgendaBody"></div>
           </div>
+          <div class="card">
+            <div class="card-header"><div class="card-title">Vencimientos próximos</div></div>
+            <div id="hoyVencimientosBody"></div>
+          </div>
+        </div>
+
+        <div class="card mt-1">
+          <div class="card-header"><div class="card-title">Últimas novedades</div></div>
           <div id="hoyRecentNotifs"></div>
         </div>
       </section>
@@ -145,7 +151,7 @@
       <section id="view-salud" class="view-section">
         <div class="patient-bar">
           <div class="patient-selector-wrap">
-            <select id="saludPatientSelect" class="patient-selector" aria-label="Seleccionar paciente"></select>
+            <select id="saludPatientSelect" class="patient-selector" aria-label="Seleccionar persona"></select>
           </div>
         </div>
 
@@ -157,11 +163,10 @@
           <button type="button" class="subtab-btn" data-salud-tab="medicacion">Medicación</button>
           <button type="button" class="subtab-btn" data-salud-tab="antecedentes">Antecedentes</button>
           <button type="button" class="subtab-btn" data-salud-tab="estudios">Estudios</button>
-          <button type="button" class="subtab-btn" data-salud-tab="pacientes">Pacientes</button>
+          <button type="button" class="subtab-btn" data-salud-tab="pacientes">Personas</button>
           <button type="button" class="subtab-btn" data-salud-tab="datos">PDF / Datos</button>
         </div>
 
-        <!-- Sub-vista Hoy -->
         <div id="salud-sub-hoy" class="salud-subview active">
           <div id="saludTodayStats" class="stats-grid"></div>
           <div class="card">
@@ -180,7 +185,6 @@
           </div>
         </div>
 
-        <!-- Sub-vista Calendario -->
         <div id="salud-sub-calendario" class="salud-subview">
           <div class="card">
             <div class="segmented">
@@ -204,7 +208,6 @@
           </div>
         </div>
 
-        <!-- Sub-vista Medicación -->
         <div id="salud-sub-medicacion" class="salud-subview">
           <div class="card-header">
             <h3 class="card-title">Tratamientos Activos</h3>
@@ -219,7 +222,6 @@
           <div id="saludArchivedMedsGrid" class="cards-grid"></div>
         </div>
 
-        <!-- Sub-vista Antecedentes -->
         <div id="salud-sub-antecedentes" class="salud-subview">
           <div class="card-header">
             <select id="saludAntFilter" class="form-control" style="max-width:190px">
@@ -235,7 +237,6 @@
           <div id="saludAntecedentesGrid" class="cards-grid"></div>
         </div>
 
-        <!-- Sub-vista Estudios -->
         <div id="salud-sub-estudios" class="salud-subview">
           <div class="card-header">
             <h3 class="card-title">Estudios e Informes</h3>
@@ -244,20 +245,19 @@
           <div id="saludEstudiosGrid" class="cards-grid"></div>
         </div>
 
-        <!-- Sub-vista Pacientes -->
         <div id="salud-sub-pacientes" class="salud-subview">
           <div class="card-header">
-            <h3 class="card-title">Perfiles Familiares</h3>
-            <button type="button" class="btn btn-sm btn-primary" id="btnSaludAddPerfil">+ Nuevo Paciente</button>
+            <h3 class="card-title">Personas de la Familia</h3>
+            <button type="button" class="btn btn-sm btn-primary" id="btnSaludAddPerfil">+ Nueva Persona</button>
           </div>
+          <p class="text-muted" style="margin-bottom:0.75rem">Todos los usuarios activos con Gmail aparecen automáticamente aquí. También puedes agregar personas sin cuenta (hijos, abuelos, etc.).</p>
           <div id="saludPacientesGrid" class="cards-grid"></div>
         </div>
 
-        <!-- Sub-vista PDF / Datos -->
         <div id="salud-sub-datos" class="salud-subview">
           <div class="card">
             <div class="card-title" style="margin-bottom:0.35rem">Imprimir / Guardar PDF (A4)</div>
-            <p class="text-muted" style="margin-bottom:0.8rem">Incluye ficha del paciente, antecedentes médicos, tratamientos activos y cronograma de tomas.</p>
+            <p class="text-muted" style="margin-bottom:0.8rem">Incluye ficha de la persona, edad, medidas, antecedentes, tratamientos activos y cronograma.</p>
             <div class="radio-card-group" style="margin-bottom:0.85rem">
               <label class="radio-card"><input type="radio" name="saludPdfRange" value="all" checked /><div><strong>Planificación completa</strong></div></label>
               <label class="radio-card"><input type="radio" name="saludPdfRange" value="month" /><div><strong>Mes seleccionado</strong><div class="text-muted" id="saludPdfMonthHint"></div></div></label>
@@ -269,7 +269,6 @@
 
           <div class="card">
             <div class="card-title" style="margin-bottom:0.35rem">Alarmas en Google Calendar y App</div>
-            <p class="text-muted" style="margin-bottom:0.8rem">Agrega tus tratamientos directo al <strong>Google Calendar</strong> de tu cuenta o descarga un archivo <strong>.ics</strong> para que suenen aunque la app esté cerrada.</p>
             <div class="form-grid" style="margin-bottom:0.8rem">
               <div class="form-group">
                 <label for="saludLeadTime">Anticipación de alarma</label>
@@ -293,7 +292,6 @@
 
           <div class="card">
             <div class="card-title" style="margin-bottom:0.35rem">Respaldo e Importación de MediPlan</div>
-            <p class="text-muted" style="margin-bottom:0.8rem">Importa directamente un archivo <code>.json</code> exportado desde tu app anterior MediPlan o guarda una copia de Salud.</p>
             <div class="cards-grid">
               <button type="button" class="btn btn-primary btn-block" id="btnSaludImportMediplan">Importar backup MediPlan (.json)</button>
               <button type="button" class="btn btn-outline btn-block" id="btnSaludExportJson">Exportar respaldo Salud (.json)</button>
@@ -303,61 +301,171 @@
         </div>
       </section>
 
-      <!-- ===== VISTA: AGENDA (FASE 2) ===== -->
+      <!-- ===== VISTA: AGENDA (TAREAS Y EVENTOS) ===== -->
       <section id="view-agenda" class="view-section">
-        <div class="card empty-state">
-          <div style="font-size:2.4rem;margin-bottom:0.5rem">📅</div>
-          <h2>Agenda y Tareas Familiares</h2>
-          <p class="text-muted mt-1">Este módulo se habilitará en la <strong>Fase 2</strong>. Permitirá asignar tareas entre usuarios y agendar reuniones/eventos sincronizados con Google Calendar.</p>
-        </div>
-      </section>
-
-      <!-- ===== VISTA: LISTAS (FASE 2) ===== -->
-      <section id="view-listas" class="view-section">
-        <div class="card empty-state">
-          <div style="font-size:2.4rem;margin-bottom:0.5rem">🛒</div>
-          <h2>Listas de Compras y Pendientes</h2>
-          <p class="text-muted mt-1">Este módulo se habilitará en la <strong>Fase 2</strong>. Ya están creadas las listas iniciales (Supermercado, Farmacia, Ferretería y Pendientes) en tu Google Sheet.</p>
-        </div>
-      </section>
-
-      <!-- ===== VISTA: HOGAR (USUARIOS, AJUSTES Y FASE 3) ===== -->
-      <section id="view-hogar" class="view-section">
-        <div class="cards-grid" style="margin-bottom:0.9rem">
-          <div class="module-card upcoming">
-            <div class="module-icon warning">🚗</div>
-            <div>
-              <div style="font-weight:800">Vehículos y Mantenimiento</div>
-              <div class="text-muted">Próximamente (Fase 3). Incluirá foto de perfil y galería de fotos por vehículo, servicios por km/fecha y vencimientos de VTV/seguro.</div>
-            </div>
-          </div>
-          <div class="module-card upcoming">
-            <div class="module-icon purple">💸</div>
-            <div>
-              <div style="font-weight:800">Gastos y Pagos</div>
-              <div class="text-muted">Próximamente (Fase 3). Vencimientos del mes, comprobantes en Drive y gastos diarios por categoría y usuario.</div>
-            </div>
-          </div>
+        <div class="subtab-bar" role="tablist">
+          <button type="button" class="subtab-btn active" data-agenda-tab="tareas">✅ Tareas</button>
+          <button type="button" class="subtab-btn" data-agenda-tab="eventos">📅 Eventos y Reuniones</button>
         </div>
 
-        <div class="card">
-          <div class="card-title" style="margin-bottom:0.75rem">Mi cuenta y Notificaciones</div>
-          <div id="myProfileCard"></div>
-        </div>
-
-        <div class="card hidden" id="usuariosAdminWrap">
+        <div id="agenda-sub-tareas" class="agenda-subview active">
           <div class="card-header">
-            <div class="card-title">Familia y Permisos</div>
-            <button type="button" class="btn btn-sm btn-primary" id="btnAddUsuario">+ Agregar Gmail</button>
+            <select id="agendaTareaFilter" class="form-control" style="max-width:190px">
+              <option value="pendientes">Pendientes</option>
+              <option value="mias">Mías / Todos</option>
+              <option value="todas">Todas</option>
+              <option value="hechas">Hechas</option>
+            </select>
+            <button type="button" class="btn btn-sm btn-primary" id="btnAgendaAddTarea">+ Nueva Tarea</button>
           </div>
-          <p class="text-muted" style="margin-bottom:0.8rem">Agrega hasta 10 familiares con su cuenta Gmail y elige qué módulos puede ver cada uno.</p>
-          <div id="usuariosGrid" class="cards-grid"></div>
+          <div id="agendaTareasGrid" class="cards-grid"></div>
+        </div>
+
+        <div id="agenda-sub-eventos" class="agenda-subview">
+          <div class="card-header">
+            <h3 class="card-title">Eventos y Reuniones</h3>
+            <button type="button" class="btn btn-sm btn-primary" id="btnAgendaAddEvento">+ Nuevo Evento</button>
+          </div>
+          <div id="agendaEventosGrid" class="cards-grid"></div>
+        </div>
+      </section>
+
+      <!-- ===== VISTA: LISTAS Y COMPRAS ===== -->
+      <section id="view-listas" class="view-section">
+        <div class="card-header" style="margin-bottom:0.45rem">
+          <div class="subtab-bar" id="listasSubtabBar" style="margin-bottom:0;flex:1"></div>
+          <button type="button" class="btn btn-sm btn-outline" id="btnListaNew">+ Lista</button>
         </div>
 
         <div class="card">
-          <div class="card-title" style="margin-bottom:0.45rem">Conexión y Sesión</div>
-          <div id="connectionStatusText" style="font-size:0.88rem;margin-bottom:0.85rem"></div>
-          <button type="button" class="btn btn-danger-soft btn-block" id="btnLogout">Cerrar sesión</button>
+          <div class="card-header"><div class="card-title" id="listasActiveTitle">Lista</div></div>
+          <form id="listaQuickForm" class="list-quick-add">
+            <input type="text" id="listaQuickText" class="form-control" placeholder="Agregar ítem y pulsar Enter..." required />
+            <input type="text" id="listaQuickQty" class="form-control qty-input" placeholder="Cant." />
+            <button type="submit" class="btn btn-primary">+</button>
+          </form>
+
+          <div id="listasFreqWrap" class="hidden" style="margin-bottom:0.75rem">
+            <div class="text-muted" style="font-size:0.76rem;font-weight:700;margin-bottom:0.3rem">⭐ Frecuentes (1 toque):</div>
+            <div id="listasFreqChips" class="chip-row"></div>
+          </div>
+
+          <div id="listasPendingBox"></div>
+
+          <div id="listasDoneWrap" class="hidden mt-2">
+            <div class="card-header" style="margin-bottom:0.45rem">
+              <span class="text-muted" style="font-weight:700">Tachados (<span id="listasDoneCount">0</span>)</span>
+              <button type="button" class="btn btn-sm btn-danger-soft" id="btnListaClearDone">Limpiar tachados</button>
+            </div>
+            <div id="listasDoneBox"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== VISTA: HOGAR (COMIDAS, MANTENIMIENTO, GASTOS, FAMILIA) ===== -->
+      <section id="view-hogar" class="view-section">
+        <div class="subtab-bar" role="tablist">
+          <button type="button" class="subtab-btn active" data-hogar-tab="comidas">🍽️ Comidas</button>
+          <button type="button" class="subtab-btn" data-hogar-tab="mantenimiento">🚗 Vehículos y Hogar</button>
+          <button type="button" class="subtab-btn" data-hogar-tab="gastos">💸 Gastos y Pagos</button>
+          <button type="button" class="subtab-btn" data-hogar-tab="familia">👨‍👩‍👧‍👦 Familia</button>
+        </div>
+
+        <!-- Sub-vista Comidas -->
+        <div id="hogar-sub-comidas" class="hogar-subview active">
+          <div class="subtab-bar" style="margin-bottom:0.6rem">
+            <button type="button" class="subtab-btn active" data-comidas-tab="plan">Plan Semanal</button>
+            <button type="button" class="subtab-btn" data-comidas-tab="menus">Base de Menús</button>
+          </div>
+
+          <div id="comidas-sub-plan" class="comidas-subview active">
+            <div class="cal-nav">
+              <button type="button" class="icon-btn" id="btnComidasPrevWeek" aria-label="Semana anterior">‹</button>
+              <div class="cal-range-label" id="comidasWeekLabel"></div>
+              <button type="button" class="btn btn-sm btn-outline" id="btnComidasThisWeek">Hoy</button>
+              <button type="button" class="icon-btn" id="btnComidasNextWeek" aria-label="Semana siguiente">›</button>
+            </div>
+            <div class="flex-wrap-gap" style="margin-bottom:0.8rem">
+              <button type="button" class="btn btn-sm btn-purple-soft" id="btnComidasRandomWeek">🎲 Completar semana al azar</button>
+              <button type="button" class="btn btn-sm btn-teal" id="btnComidasSendSuper">🛒 Enviar ingredientes al Súper</button>
+            </div>
+            <div id="comidasPlanGrid" class="cards-grid"></div>
+          </div>
+
+          <div id="comidas-sub-menus" class="comidas-subview">
+            <div class="card-header">
+              <div class="flex-wrap-gap" style="flex:1">
+                <input type="text" id="comidasMenuSearch" class="form-control" style="max-width:200px" placeholder="Buscar plato..." />
+                <select id="comidasMenuFilter" class="form-control" style="max-width:150px">
+                  <option value="Todas">Todas</option>
+                  <option value="Carne">Carne</option>
+                  <option value="Pollo">Pollo</option>
+                  <option value="Pescado">Pescado</option>
+                  <option value="Pastas">Pastas</option>
+                  <option value="Vegetariano">Vegetariano</option>
+                  <option value="Cuchara">Cuchara</option>
+                  <option value="Ligero">Ligero</option>
+                  <option value="Varios">Varios</option>
+                </select>
+              </div>
+              <button type="button" class="btn btn-sm btn-primary" id="btnComidasAddMenu">+ Nuevo Menú</button>
+            </div>
+            <div id="comidasMenusGrid" class="cards-grid"></div>
+          </div>
+        </div>
+
+        <!-- Sub-vista Mantenimiento / Vehículos -->
+        <div id="hogar-sub-mantenimiento" class="hogar-subview">
+          <div class="card-header">
+            <h3 class="card-title">Vehículos y Equipos del Hogar</h3>
+            <button type="button" class="btn btn-sm btn-primary" id="btnMantoAddActivo">+ Vehículo / Equipo</button>
+          </div>
+          <div id="mantoActivosGrid" class="cards-grid"></div>
+        </div>
+
+        <!-- Sub-vista Gastos y Pagos -->
+        <div id="hogar-sub-gastos" class="hogar-subview">
+          <div class="cal-nav">
+            <button type="button" class="icon-btn" id="btnGastosPrevMonth" aria-label="Mes anterior">‹</button>
+            <div class="cal-range-label" id="gastosMonthLabel"></div>
+            <button type="button" class="icon-btn" id="btnGastosNextMonth" aria-label="Mes siguiente">›</button>
+          </div>
+          <div id="gastosStatsGrid" class="stats-grid"></div>
+          <div class="card" style="margin-bottom:0.85rem">
+            <div class="card-title" style="margin-bottom:0.55rem">Resumen por categoría</div>
+            <div id="gastosBreakdownBox"></div>
+          </div>
+          <div class="card-header">
+            <select id="gastosFilter" class="form-control" style="max-width:190px">
+              <option value="todos">Todos</option>
+              <option value="vencimientos">Vencimientos</option>
+              <option value="gastos">Gastos diarios</option>
+              <option value="pendientes">Pendientes</option>
+            </select>
+            <button type="button" class="btn btn-sm btn-primary" id="btnGastosAdd">+ Gasto / Pago</button>
+          </div>
+          <div id="gastosListGrid" class="cards-grid"></div>
+        </div>
+
+        <!-- Sub-vista Familia y Ajustes -->
+        <div id="hogar-sub-familia" class="hogar-subview">
+          <div class="card">
+            <div class="card-title" style="margin-bottom:0.75rem">Mi cuenta y Notificaciones</div>
+            <div id="myProfileCard"></div>
+          </div>
+          <div class="card hidden" id="usuariosAdminWrap">
+            <div class="card-header">
+              <div class="card-title">Familia y Permisos</div>
+              <button type="button" class="btn btn-sm btn-primary" id="btnAddUsuario">+ Agregar Gmail</button>
+            </div>
+            <p class="text-muted" style="margin-bottom:0.8rem">Los usuarios activos se agregan automáticamente como personas en el módulo Salud.</p>
+            <div id="usuariosGrid" class="cards-grid"></div>
+          </div>
+          <div class="card">
+            <div class="card-title" style="margin-bottom:0.45rem">Conexión y Sesión</div>
+            <div id="connectionStatusText" style="font-size:0.88rem;margin-bottom:0.85rem"></div>
+            <button type="button" class="btn btn-danger-soft btn-block" id="btnLogout">Cerrar sesión</button>
+          </div>
         </div>
       </section>
     </main>
@@ -388,31 +496,23 @@
   </div>
 
   <!-- =========================================
-       MODALES
+       MODALES DE SALUD
        ========================================= -->
-
-  <!-- MODAL: MEDICACIÓN -->
   <div class="modal-backdrop" id="medModal" role="dialog" aria-modal="true">
     <div class="modal-box">
-      <div class="modal-header">
-        <h3 class="modal-title" id="medModalTitle">Nueva Medicación</h3>
-        <button type="button" class="icon-btn" data-close-modal="medModal" aria-label="Cerrar">&times;</button>
-      </div>
+      <div class="modal-header"><h3 class="modal-title" id="medModalTitle">Nueva Medicación</h3><button type="button" class="icon-btn" data-close-modal="medModal">&times;</button></div>
       <form id="medForm">
         <input type="hidden" id="medId" />
         <div class="form-grid">
-          <div class="form-group full"><label for="medName">Medicamento *</label><input type="text" id="medName" class="form-control" required placeholder="Ej: Amoxicilina, Ibuprofeno" /></div>
-          <div class="form-group"><label for="medDose">Dosis *</label><input type="text" id="medDose" class="form-control" required placeholder="Ej: 500 mg, 1 comp." /></div>
-          <div class="form-group"><label for="medRoute">Vía / Presentación</label><input type="text" id="medRoute" class="form-control" placeholder="Ej: Oral, Jarabe" /></div>
+          <div class="form-group full"><label for="medName">Medicamento *</label><input type="text" id="medName" class="form-control" required /></div>
+          <div class="form-group"><label for="medDose">Dosis *</label><input type="text" id="medDose" class="form-control" required placeholder="Ej: 500 mg" /></div>
+          <div class="form-group"><label for="medRoute">Vía / Presentación</label><input type="text" id="medRoute" class="form-control" /></div>
           <div class="form-group">
             <label for="medFreq">Frecuencia *</label>
             <select id="medFreq" class="form-control">
-              <option value="4">Cada 4 horas</option>
-              <option value="6">Cada 6 horas</option>
-              <option value="8" selected>Cada 8 horas</option>
-              <option value="12">Cada 12 horas</option>
-              <option value="24">Cada 24 horas (1 vez/día)</option>
-              <option value="custom">Personalizada</option>
+              <option value="4">Cada 4 horas</option><option value="6">Cada 6 horas</option>
+              <option value="8" selected>Cada 8 horas</option><option value="12">Cada 12 horas</option>
+              <option value="24">Cada 24 horas</option><option value="custom">Personalizada</option>
             </select>
           </div>
           <div class="form-group" id="medFreqCustomGroup" style="display:none"><label for="medFreqCustom">Cada cuántas horas</label><input type="number" id="medFreqCustom" class="form-control" min="1" max="720" value="8" /></div>
@@ -420,138 +520,254 @@
           <div class="form-group"><label for="medStartDate">Fecha inicial *</label><input type="date" id="medStartDate" class="form-control" required /></div>
           <div class="form-group"><label for="medStartTime">Hora inicial *</label><input type="time" id="medStartTime" class="form-control" required /></div>
           <div class="form-group full"><label class="check-row"><input type="checkbox" id="medCronico" /> Tratamiento crónico / uso continuo</label></div>
-          <div class="form-group full"><label for="medNotes">Indicaciones</label><textarea id="medNotes" class="form-control" placeholder="Ej: Con comidas, en ayunas..."></textarea></div>
+          <div class="form-group full"><label for="medNotes">Indicaciones</label><textarea id="medNotes" class="form-control"></textarea></div>
         </div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-outline" data-close-modal="medModal">Cancelar</button>
-          <button type="submit" class="btn btn-primary">Guardar</button>
-        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline" data-close-modal="medModal">Cancelar</button><button type="submit" class="btn btn-primary">Guardar</button></div>
       </form>
     </div>
   </div>
 
-  <!-- MODAL: TOMA EVENTUAL -->
   <div class="modal-backdrop" id="eventualModal" role="dialog" aria-modal="true">
     <div class="modal-box modal-sm">
-      <div class="modal-header">
-        <h3 class="modal-title">Registrar toma eventual</h3>
-        <button type="button" class="icon-btn" data-close-modal="eventualModal" aria-label="Cerrar">&times;</button>
-      </div>
+      <div class="modal-header"><h3 class="modal-title">Registrar toma eventual</h3><button type="button" class="icon-btn" data-close-modal="eventualModal">&times;</button></div>
       <form id="eventualForm">
         <div class="form-grid">
-          <div class="form-group full"><label for="evNombre">Medicamento *</label><input type="text" id="evNombre" class="form-control" required placeholder="Ej: Ibuprofeno, Paracetamol" /></div>
-          <div class="form-group full"><label for="evDosis">Dosis</label><input type="text" id="evDosis" class="form-control" placeholder="Ej: 400 mg" /></div>
+          <div class="form-group full"><label for="evNombre">Medicamento *</label><input type="text" id="evNombre" class="form-control" required /></div>
+          <div class="form-group full"><label for="evDosis">Dosis</label><input type="text" id="evDosis" class="form-control" /></div>
           <div class="form-group"><label for="evFecha">Fecha</label><input type="date" id="evFecha" class="form-control" required /></div>
           <div class="form-group"><label for="evHora">Hora</label><input type="time" id="evHora" class="form-control" required /></div>
-          <div class="form-group full"><label for="evNotas">Motivo / notas</label><textarea id="evNotas" class="form-control" placeholder="Ej: Dolor de cabeza"></textarea></div>
+          <div class="form-group full"><label for="evNotas">Motivo / notas</label><textarea id="evNotas" class="form-control"></textarea></div>
         </div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-outline" data-close-modal="eventualModal">Cancelar</button>
-          <button type="submit" class="btn btn-primary">Registrar</button>
-        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline" data-close-modal="eventualModal">Cancelar</button><button type="submit" class="btn btn-primary">Registrar</button></div>
       </form>
     </div>
   </div>
 
-  <!-- MODAL: PACIENTE -->
   <div class="modal-backdrop" id="perfilModal" role="dialog" aria-modal="true">
     <div class="modal-box">
-      <div class="modal-header">
-        <h3 class="modal-title" id="perfilModalTitle">Nuevo Paciente</h3>
-        <button type="button" class="icon-btn" data-close-modal="perfilModal" aria-label="Cerrar">&times;</button>
-      </div>
+      <div class="modal-header"><h3 class="modal-title" id="perfilModalTitle">Nueva Persona</h3><button type="button" class="icon-btn" data-close-modal="perfilModal">&times;</button></div>
       <form id="perfilForm">
         <input type="hidden" id="perfilId" />
         <div class="form-grid">
           <div class="form-group full"><label for="perfilNombre">Nombre completo *</label><input type="text" id="perfilNombre" class="form-control" required /></div>
-          <div class="form-group"><label for="perfilNac">Edad / Fecha nac.</label><input type="text" id="perfilNac" class="form-control" placeholder="Ej: 42 años" /></div>
+          <div class="form-group"><label for="perfilNac">Fecha de nacimiento</label><input type="date" id="perfilNac" class="form-control" /></div>
           <div class="form-group"><label for="perfilDni">DNI / ID</label><input type="text" id="perfilDni" class="form-control" /></div>
+          <div class="form-group"><label for="perfilPeso">Peso (kg)</label><input type="number" step="0.1" min="0" id="perfilPeso" class="form-control" placeholder="Ej: 72.5" /></div>
+          <div class="form-group"><label for="perfilAltura">Altura (cm)</label><input type="number" step="1" min="0" id="perfilAltura" class="form-control" placeholder="Ej: 175" /></div>
           <div class="form-group"><label for="perfilGrupo">Grupo sanguíneo</label><input type="text" id="perfilGrupo" class="form-control" placeholder="Ej: O+" /></div>
           <div class="form-group"><label for="perfilObra">Obra social / Prepaga</label><input type="text" id="perfilObra" class="form-control" /></div>
           <div class="form-group full"><label for="perfilAlergias">Alergias conocidas</label><input type="text" id="perfilAlergias" class="form-control" placeholder="Ej: Penicilina, Ninguna" /></div>
           <div class="form-group full"><label for="perfilNotas">Notas médicas / Teléfono</label><textarea id="perfilNotas" class="form-control"></textarea></div>
         </div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-outline" data-close-modal="perfilModal">Cancelar</button>
-          <button type="submit" class="btn btn-primary">Guardar</button>
-        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline" data-close-modal="perfilModal">Cancelar</button><button type="submit" class="btn btn-primary">Guardar</button></div>
       </form>
     </div>
   </div>
 
-  <!-- MODAL: ANTECEDENTE -->
   <div class="modal-backdrop" id="antModal" role="dialog" aria-modal="true">
     <div class="modal-box">
-      <div class="modal-header">
-        <h3 class="modal-title" id="antModalTitle">Nuevo Antecedente</h3>
-        <button type="button" class="icon-btn" data-close-modal="antModal" aria-label="Cerrar">&times;</button>
-      </div>
+      <div class="modal-header"><h3 class="modal-title" id="antModalTitle">Nuevo Antecedente</h3><button type="button" class="icon-btn" data-close-modal="antModal">&times;</button></div>
       <form id="antForm">
         <input type="hidden" id="antId" />
         <div class="form-grid">
           <div class="form-group">
             <label for="antTipo">Tipo</label>
-            <select id="antTipo" class="form-control">
-              <option value="Condición">Condición crónica</option>
-              <option value="Cirugía">Cirugía</option>
-              <option value="Vacuna">Vacuna</option>
-              <option value="Médico">Médico de cabecera</option>
-              <option value="Otro">Otro</option>
-            </select>
+            <select id="antTipo" class="form-control"><option value="Condición">Condición crónica</option><option value="Cirugía">Cirugía</option><option value="Vacuna">Vacuna</option><option value="Médico">Médico de cabecera</option><option value="Otro">Otro</option></select>
           </div>
           <div class="form-group"><label for="antFecha">Fecha</label><input type="date" id="antFecha" class="form-control" /></div>
-          <div class="form-group full"><label for="antTitulo">Título *</label><input type="text" id="antTitulo" class="form-control" required placeholder="Ej: Antigripal 2026, Apendicectomía" /></div>
+          <div class="form-group full"><label for="antTitulo">Título *</label><input type="text" id="antTitulo" class="form-control" required /></div>
           <div class="form-group full"><label for="antProf">Profesional / Institución</label><input type="text" id="antProf" class="form-control" /></div>
           <div class="form-group full"><label for="antDesc">Descripción / notas</label><textarea id="antDesc" class="form-control"></textarea></div>
         </div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-outline" data-close-modal="antModal">Cancelar</button>
-          <button type="submit" class="btn btn-primary">Guardar</button>
-        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline" data-close-modal="antModal">Cancelar</button><button type="submit" class="btn btn-primary">Guardar</button></div>
       </form>
     </div>
   </div>
 
-  <!-- MODAL: ESTUDIO MÉDICO -->
   <div class="modal-backdrop" id="estModal" role="dialog" aria-modal="true">
     <div class="modal-box">
-      <div class="modal-header">
-        <h3 class="modal-title" id="estModalTitle">Nuevo Estudio Médico</h3>
-        <button type="button" class="icon-btn" data-close-modal="estModal" aria-label="Cerrar">&times;</button>
-      </div>
+      <div class="modal-header"><h3 class="modal-title" id="estModalTitle">Nuevo Estudio Médico</h3><button type="button" class="icon-btn" data-close-modal="estModal">&times;</button></div>
       <form id="estForm">
-        <input type="hidden" id="estId" />
-        <input type="hidden" id="estExistingArchivoId" />
-        <input type="hidden" id="estExistingArchivoNombre" />
-        <input type="hidden" id="estExistingArchivoMime" />
+        <input type="hidden" id="estId" /><input type="hidden" id="estExistingArchivoId" /><input type="hidden" id="estExistingArchivoNombre" /><input type="hidden" id="estExistingArchivoMime" />
         <div class="form-grid">
-          <div class="form-group full"><label for="estTitulo">Título del estudio *</label><input type="text" id="estTitulo" class="form-control" required placeholder="Ej: Hemograma completo, Radiografía tórax" /></div>
+          <div class="form-group full"><label for="estTitulo">Título *</label><input type="text" id="estTitulo" class="form-control" required /></div>
           <div class="form-group">
             <label for="estTipo">Tipo</label>
-            <select id="estTipo" class="form-control">
-              <option value="Laboratorio">Laboratorio</option>
-              <option value="Imagen">Imagen / Rx / Eco</option>
-              <option value="Cardiología">Cardiología</option>
-              <option value="Consulta">Informe / Receta</option>
-              <option value="Otro">Otro</option>
-            </select>
+            <select id="estTipo" class="form-control"><option value="Laboratorio">Laboratorio</option><option value="Imagen">Imagen / Rx / Eco</option><option value="Cardiología">Cardiología</option><option value="Consulta">Informe / Receta</option><option value="Otro">Otro</option></select>
           </div>
           <div class="form-group"><label for="estFecha">Fecha</label><input type="date" id="estFecha" class="form-control" /></div>
           <div class="form-group full"><label for="estInstitucion">Laboratorio / Médico</label><input type="text" id="estInstitucion" class="form-control" /></div>
-          <div class="form-group full"><label for="estResumen">Resumen / Resultado</label><textarea id="estResumen" class="form-control" placeholder="Valores destacados o indicación del médico..."></textarea></div>
-          <div class="form-group full">
-            <label for="estArchivoInput">Foto o PDF (se guarda en tu Google Drive)</label>
-            <input type="file" id="estArchivoInput" class="form-control" accept="image/*,.pdf" />
-            <div class="text-muted" id="estArchivoHint">Puedes sacar una foto con la cámara o elegir un PDF (máx 6 MB).</div>
-          </div>
-          <div class="form-group full hidden" id="estQuitarArchivoWrap">
-            <label class="check-row"><input type="checkbox" id="estQuitarArchivo" /> Quitar archivo adjunto actual</label>
-          </div>
+          <div class="form-group full"><label for="estResumen">Resumen / Resultado</label><textarea id="estResumen" class="form-control"></textarea></div>
+          <div class="form-group full"><label for="estArchivoInput">Foto o PDF (Drive)</label><input type="file" id="estArchivoInput" class="form-control" accept="image/*,.pdf" /><div class="text-muted" id="estArchivoHint"></div></div>
+          <div class="form-group full hidden" id="estQuitarArchivoWrap"><label class="check-row"><input type="checkbox" id="estQuitarArchivo" /> Quitar archivo adjunto actual</label></div>
         </div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-outline" data-close-modal="estModal">Cancelar</button>
-          <button type="submit" class="btn btn-primary" id="btnSaveEstudio">Guardar</button>
+        <div class="modal-footer"><button type="button" class="btn btn-outline" data-close-modal="estModal">Cancelar</button><button type="submit" class="btn btn-primary" id="btnSaveEstudio">Guardar</button></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODALES AGENDA / LISTAS -->
+  <div class="modal-backdrop" id="tareaModal" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <div class="modal-header"><h3 class="modal-title" id="tareaModalTitle">Nueva Tarea</h3><button type="button" class="icon-btn" data-close-modal="tareaModal">&times;</button></div>
+      <form id="tareaForm">
+        <input type="hidden" id="tarId" />
+        <div class="form-grid">
+          <div class="form-group full"><label for="tarTitulo">Tarea *</label><input type="text" id="tarTitulo" class="form-control" required placeholder="Ej: Pagar expensas, sacar turno..." /></div>
+          <div class="form-group"><label for="tarAsignado">Asignada a</label><select id="tarAsignado" class="form-control"></select></div>
+          <div class="form-group"><label for="tarFecha">Fecha límite</label><input type="date" id="tarFecha" class="form-control" /></div>
+          <div class="form-group"><label for="tarPrioridad">Prioridad</label><select id="tarPrioridad" class="form-control"><option value="baja">Baja</option><option value="media" selected>Media</option><option value="alta">Alta</option></select></div>
+          <div class="form-group full"><label for="tarDesc">Detalles</label><textarea id="tarDesc" class="form-control"></textarea></div>
         </div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline" data-close-modal="tareaModal">Cancelar</button><button type="submit" class="btn btn-primary">Guardar</button></div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="eventoModal" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <div class="modal-header"><h3 class="modal-title" id="eventoModalTitle">Nuevo Evento</h3><button type="button" class="icon-btn" data-close-modal="eventoModal">&times;</button></div>
+      <form id="eventoForm">
+        <input type="hidden" id="evtId" />
+        <div class="form-grid">
+          <div class="form-group full"><label for="evtTitulo">Título *</label><input type="text" id="evtTitulo" class="form-control" required placeholder="Ej: Reunión escuela, turno médico" /></div>
+          <div class="form-group"><label for="evtFechaInicio">Fecha *</label><input type="date" id="evtFechaInicio" class="form-control" required /></div>
+          <div class="form-group"><label for="evtHoraInicio">Hora inicio</label><input type="time" id="evtHoraInicio" class="form-control" /></div>
+          <div class="form-group"><label for="evtHoraFin">Hora fin</label><input type="time" id="evtHoraFin" class="form-control" /></div>
+          <div class="form-group"><label for="evtLugar">Lugar</label><input type="text" id="evtLugar" class="form-control" /></div>
+          <div class="form-group full"><label for="evtParticipantes">Participantes</label><input type="text" id="evtParticipantes" class="form-control" placeholder="Ej: Todos, Juan y María" /></div>
+          <div class="form-group full"><label for="evtNotas">Notas</label><textarea id="evtNotas" class="form-control"></textarea></div>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline" data-close-modal="eventoModal">Cancelar</button><button type="submit" class="btn btn-primary">Guardar</button></div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="listaModal" role="dialog" aria-modal="true">
+    <div class="modal-box modal-sm">
+      <div class="modal-header"><h3 class="modal-title">Nueva Lista</h3><button type="button" class="icon-btn" data-close-modal="listaModal">&times;</button></div>
+      <form id="listaForm">
+        <div class="form-grid">
+          <div class="form-group"><label for="listaIcono">Ícono</label><input type="text" id="listaIcono" class="form-control" value="🛒" maxlength="4" /></div>
+          <div class="form-group"><label for="listaNombre">Nombre *</label><input type="text" id="listaNombre" class="form-control" required placeholder="Ej: Verdulería" /></div>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline" data-close-modal="listaModal">Cancelar</button><button type="submit" class="btn btn-primary">Crear</button></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODALES COMIDAS -->
+  <div class="modal-backdrop" id="menuModal" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <div class="modal-header"><h3 class="modal-title" id="menuModalTitle">Nuevo Menú</h3><button type="button" class="icon-btn" data-close-modal="menuModal">&times;</button></div>
+      <form id="menuForm">
+        <input type="hidden" id="menuId" />
+        <div class="form-grid">
+          <div class="form-group full"><label for="menuNombre">Nombre del plato *</label><input type="text" id="menuNombre" class="form-control" required placeholder="Ej: Tarta de pollo" /></div>
+          <div class="form-group"><label for="menuCategoria">Categoría</label><select id="menuCategoria" class="form-control"><option value="Carne">Carne</option><option value="Pollo">Pollo</option><option value="Pescado">Pescado</option><option value="Pastas">Pastas</option><option value="Vegetariano">Vegetariano</option><option value="Cuchara">Cuchara</option><option value="Ligero">Ligero</option><option value="Varios">Varios</option></select></div>
+          <div class="form-group"><label for="menuMomento">Ideal para</label><select id="menuMomento" class="form-control"><option value="Almuerzo/Cena">Almuerzo / Cena</option><option value="Almuerzo">Solo Almuerzo</option><option value="Cena">Solo Cena</option></select></div>
+          <div class="form-group full"><label for="menuIngredientes">Ingredientes (separados por coma)</label><textarea id="menuIngredientes" class="form-control" placeholder="Ej: Pollo, papas, cebolla, limón"></textarea></div>
+          <div class="form-group full"><label for="menuNotas">Notas / receta corta</label><textarea id="menuNotas" class="form-control"></textarea></div>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline" data-close-modal="menuModal">Cancelar</button><button type="submit" class="btn btn-primary">Guardar</button></div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="slotModal" role="dialog" aria-modal="true">
+    <div class="modal-box modal-sm">
+      <div class="modal-header"><h3 class="modal-title" id="slotModalTitle">Planificar comida</h3><button type="button" class="icon-btn" data-close-modal="slotModal">&times;</button></div>
+      <form id="slotForm">
+        <input type="hidden" id="slotDia" /><input type="hidden" id="slotMomento" />
+        <div class="form-grid">
+          <div class="form-group full"><label for="slotMenuSelect">Elegir de Base de Menús</label><select id="slotMenuSelect" class="form-control"></select></div>
+          <div class="form-group full"><label for="slotMenuLibre">O escribir plato libre</label><input type="text" id="slotMenuLibre" class="form-control" placeholder="Ej: Sobras / Afuera" /></div>
+          <div class="form-group full"><label for="slotNotas">Notas</label><input type="text" id="slotNotas" class="form-control" /></div>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-danger-soft" id="btnSlotClear">Vaciar</button><button type="submit" class="btn btn-primary">Guardar</button></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODALES VEHÍCULOS / MANTENIMIENTO -->
+  <div class="modal-backdrop" id="activoModal" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <div class="modal-header"><h3 class="modal-title" id="activoModalTitle">Nuevo Vehículo / Equipo</h3><button type="button" class="icon-btn" data-close-modal="activoModal">&times;</button></div>
+      <form id="activoForm">
+        <input type="hidden" id="actId" /><input type="hidden" id="actFotoPerfilId" /><input type="hidden" id="actFotosJson" />
+        <div class="form-grid">
+          <div class="form-group"><label for="actTipo">Tipo</label><select id="actTipo" class="form-control"><option value="Vehículo">Vehículo</option><option value="Hogar">Equipo del hogar</option></select></div>
+          <div class="form-group"><label for="actNombre">Nombre *</label><input type="text" id="actNombre" class="form-control" required placeholder="Ej: Auto Familiar, Aire Living" /></div>
+          <div class="form-group"><label for="actMarca">Marca / Modelo</label><input type="text" id="actMarca" class="form-control" /></div>
+          <div class="form-group"><label for="actAnio">Año</label><input type="text" id="actAnio" class="form-control" placeholder="Ej: 2021" /></div>
+          <div class="form-group"><label for="actPatente">Patente / Nº Serie</label><input type="text" id="actPatente" class="form-control" /></div>
+          <div class="form-group"><label for="actKm">Km actual (si aplica)</label><input type="number" id="actKm" class="form-control" /></div>
+          <div class="form-group"><label for="actSeguro">Vence Seguro</label><input type="date" id="actSeguro" class="form-control" /></div>
+          <div class="form-group"><label for="actVtv">Vence VTV</label><input type="date" id="actVtv" class="form-control" /></div>
+          <div class="form-group full"><label for="actFotoInput">Foto de perfil (Drive)</label><input type="file" id="actFotoInput" class="form-control" accept="image/*" /><div class="text-muted" id="actFotoHint"></div></div>
+          <div class="form-group full"><label for="actNotas">Notas</label><textarea id="actNotas" class="form-control"></textarea></div>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline" data-close-modal="activoModal">Cancelar</button><button type="submit" class="btn btn-primary" id="btnSaveActivo">Guardar</button></div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="galleryModal" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <div class="modal-header"><h3 class="modal-title" id="galleryModalTitle">Galería de Fotos</h3><button type="button" class="icon-btn" data-close-modal="galleryModal">&times;</button></div>
+      <form id="galleryUploadForm" class="card" style="background:var(--bg-surface-alt)">
+        <div class="form-grid">
+          <div class="form-group full"><label for="galFileInput">Agregar nueva foto</label><input type="file" id="galFileInput" class="form-control" accept="image/*" required /><div class="text-muted" id="galFileHint"></div></div>
+          <div class="form-group"><label for="galFecha">Fecha</label><input type="date" id="galFecha" class="form-control" /></div>
+          <div class="form-group"><label for="galDesc">Descripción</label><input type="text" id="galDesc" class="form-control" placeholder="Ej: Frente, detalle, neumático..." /></div>
+          <div class="form-group full"><label class="check-row"><input type="checkbox" id="galComoPerfil" /> Usar como foto de perfil de la tarjeta</label></div>
+        </div>
+        <button type="submit" class="btn btn-teal btn-block mt-1" id="btnUploadGalFoto">Subir foto</button>
+      </form>
+      <div id="galleryGrid" class="photo-gallery-grid"></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="mantoModal" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <div class="modal-header"><h3 class="modal-title">Registrar Mantenimiento / Service</h3><button type="button" class="icon-btn" data-close-modal="mantoModal">&times;</button></div>
+      <form id="mantoForm">
+        <input type="hidden" id="mntActivoId" />
+        <div class="form-grid">
+          <div class="form-group full"><label for="mntTitulo">Trabajo realizado *</label><input type="text" id="mntTitulo" class="form-control" required placeholder="Ej: Cambio de aceite y filtros" /></div>
+          <div class="form-group"><label for="mntFecha">Fecha</label><input type="date" id="mntFecha" class="form-control" required /></div>
+          <div class="form-group"><label for="mntKm">Km realizado</label><input type="number" id="mntKm" class="form-control" /></div>
+          <div class="form-group"><label for="mntProxFecha">Próxima fecha</label><input type="date" id="mntProxFecha" class="form-control" /></div>
+          <div class="form-group"><label for="mntProxKm">Próximo km</label><input type="number" id="mntProxKm" class="form-control" /></div>
+          <div class="form-group"><label for="mntCosto">Costo (ARS)</label><input type="number" step="0.01" id="mntCosto" class="form-control" /></div>
+          <div class="form-group"><label for="mntTaller">Taller / Proveedor</label><input type="text" id="mntTaller" class="form-control" /></div>
+          <div class="form-group full"><label for="mntFileInput">Comprobante (foto o PDF)</label><input type="file" id="mntFileInput" class="form-control" accept="image/*,.pdf" /><div class="text-muted" id="mntFileHint"></div></div>
+          <div class="form-group full"><label for="mntNotas">Notas</label><textarea id="mntNotas" class="form-control"></textarea></div>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline" data-close-modal="mantoModal">Cancelar</button><button type="submit" class="btn btn-primary">Guardar</button></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: GASTO / PAGO -->
+  <div class="modal-backdrop" id="gastoModal" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <div class="modal-header"><h3 class="modal-title" id="gastoModalTitle">Nuevo Gasto / Pago</h3><button type="button" class="icon-btn" data-close-modal="gastoModal">&times;</button></div>
+      <form id="gastoForm">
+        <input type="hidden" id="gasId" />
+        <div class="form-grid">
+          <div class="form-group"><label for="gasTipo">Tipo</label><select id="gasTipo" class="form-control"><option value="Gasto">Gasto diario</option><option value="Vencimiento">Vencimiento / Servicio</option></select></div>
+          <div class="form-group"><label for="gasEstado">Estado</label><select id="gasEstado" class="form-control"><option value="pagado">Pagado</option><option value="pendiente">Pendiente</option></select></div>
+          <div class="form-group full"><label for="gasConcepto">Concepto *</label><input type="text" id="gasConcepto" class="form-control" required placeholder="Ej: Luz, Supermercado, Seguro auto" /></div>
+          <div class="form-group"><label for="gasCategoria">Categoría</label><select id="gasCategoria" class="form-control"><option value="Hogar">Hogar</option><option value="Servicios">Servicios</option><option value="Comida">Comida / Súper</option><option value="Vehículo">Vehículo</option><option value="Salud">Salud</option><option value="Impuestos">Impuestos</option><option value="Otros">Otros</option></select></div>
+          <div class="form-group"><label for="gasFechaVenc">Fecha / Vencimiento</label><input type="date" id="gasFechaVenc" class="form-control" /></div>
+          <div class="form-group"><label for="gasMonto">Monto *</label><input type="number" step="0.01" id="gasMonto" class="form-control" required /></div>
+          <div class="form-group"><label for="gasMoneda">Moneda</label><select id="gasMoneda" class="form-control"><option value="ARS">ARS</option><option value="USD">USD</option></select></div>
+          <div class="form-group full"><label class="check-row"><input type="checkbox" id="gasRecurrente" /> Pago recurrente mensual</label></div>
+          <div class="form-group full"><label for="gasFileInput">Comprobante (foto o PDF)</label><input type="file" id="gasFileInput" class="form-control" accept="image/*,.pdf" /><div class="text-muted" id="gasFileHint"></div></div>
+          <div class="form-group full"><label for="gasNotas">Notas</label><textarea id="gasNotas" class="form-control"></textarea></div>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline" data-close-modal="gastoModal">Cancelar</button><button type="submit" class="btn btn-primary">Guardar</button></div>
       </form>
     </div>
   </div>
@@ -559,21 +775,12 @@
   <!-- MODAL: USUARIO / FAMILIAR -->
   <div class="modal-backdrop" id="usuarioModal" role="dialog" aria-modal="true">
     <div class="modal-box">
-      <div class="modal-header">
-        <h3 class="modal-title" id="usuarioModalTitle">Agregar Familiar</h3>
-        <button type="button" class="icon-btn" data-close-modal="usuarioModal" aria-label="Cerrar">&times;</button>
-      </div>
+      <div class="modal-header"><h3 class="modal-title" id="usuarioModalTitle">Agregar Familiar</h3><button type="button" class="icon-btn" data-close-modal="usuarioModal">&times;</button></div>
       <form id="usuarioForm">
         <div class="form-grid">
           <div class="form-group full"><label for="usrEmail">Cuenta Gmail *</label><input type="email" id="usrEmail" class="form-control" required placeholder="familiar@gmail.com" /></div>
           <div class="form-group"><label for="usrNombre">Nombre *</label><input type="text" id="usrNombre" class="form-control" required /></div>
-          <div class="form-group">
-            <label for="usrRol">Rol</label>
-            <select id="usrRol" class="form-control">
-              <option value="miembro">Miembro</option>
-              <option value="admin">Administrador</option>
-            </select>
-          </div>
+          <div class="form-group"><label for="usrRol">Rol</label><select id="usrRol" class="form-control"><option value="miembro">Miembro</option><option value="admin">Administrador</option></select></div>
           <div class="form-group"><label for="usrColor">Color</label><input type="color" id="usrColor" class="form-control" value="#0d9488" style="padding:4px" /></div>
           <div class="form-group" style="justify-content:flex-end"><label class="check-row"><input type="checkbox" id="usrActivo" checked /> Cuenta activa</label></div>
           <div class="form-group full" id="usrModulosWrap">
@@ -582,94 +789,57 @@
               <label class="check-row"><input type="checkbox" name="usrModulo" value="salud" /> Salud</label>
               <label class="check-row"><input type="checkbox" name="usrModulo" value="agenda" /> Agenda y Tareas</label>
               <label class="check-row"><input type="checkbox" name="usrModulo" value="listas" /> Listas</label>
+              <label class="check-row"><input type="checkbox" name="usrModulo" value="comidas" /> Comidas</label>
               <label class="check-row"><input type="checkbox" name="usrModulo" value="mantenimiento" /> Mantenimiento</label>
               <label class="check-row"><input type="checkbox" name="usrModulo" value="gastos" /> Gastos y Pagos</label>
             </div>
           </div>
         </div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-outline" data-close-modal="usuarioModal">Cancelar</button>
-          <button type="submit" class="btn btn-primary">Guardar</button>
-        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline" data-close-modal="usuarioModal">Cancelar</button><button type="submit" class="btn btn-primary">Guardar</button></div>
       </form>
     </div>
   </div>
 
-  <!-- MODAL: CONFIGURAR CONEXIÓN -->
+  <!-- MODALES GENERALES -->
   <div class="modal-backdrop" id="connectModal" role="dialog" aria-modal="true">
     <div class="modal-box">
-      <div class="modal-header">
-        <h3 class="modal-title">Configurar conexión</h3>
-        <button type="button" class="icon-btn" data-close-modal="connectModal" aria-label="Cerrar">&times;</button>
-      </div>
+      <div class="modal-header"><h3 class="modal-title">Configurar conexión</h3><button type="button" class="icon-btn" data-close-modal="connectModal">&times;</button></div>
       <form id="connectForm">
         <div class="form-grid">
-          <div class="form-group full">
-            <label for="cfgScriptUrl">URL de Google Apps Script (/exec)</label>
-            <input type="url" id="cfgScriptUrl" class="form-control" placeholder="https://script.google.com/macros/s/.../exec" />
-          </div>
-          <div class="form-group full">
-            <label for="cfgClientId">Google OAuth Client ID</label>
-            <input type="text" id="cfgClientId" class="form-control" placeholder="123456-xxx.apps.googleusercontent.com" />
-          </div>
+          <div class="form-group full"><label for="cfgScriptUrl">URL de Google Apps Script (/exec)</label><input type="url" id="cfgScriptUrl" class="form-control" /></div>
+          <div class="form-group full"><label for="cfgClientId">Google OAuth Client ID</label><input type="text" id="cfgClientId" class="form-control" /></div>
         </div>
-        <p class="text-muted mt-1">Esto se guarda solo en este dispositivo. Para dejarlo fijo para toda la familia, pégalos en <code>frontend/js/config.js</code>.</p>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-outline" id="btnClearConnectOverride">Restablecer</button>
-          <button type="submit" class="btn btn-primary">Guardar</button>
-        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline" id="btnClearConnectOverride">Restablecer</button><button type="submit" class="btn btn-primary">Guardar</button></div>
       </form>
     </div>
   </div>
 
-  <!-- MODAL: NOVEDADES -->
   <div class="modal-backdrop" id="notifModal" role="dialog" aria-modal="true">
     <div class="modal-box">
-      <div class="modal-header">
-        <h3 class="modal-title">Novedades de HOGAR</h3>
-        <button type="button" class="icon-btn" data-close-modal="notifModal" aria-label="Cerrar">&times;</button>
-      </div>
+      <div class="modal-header"><h3 class="modal-title">Novedades de HOGAR</h3><button type="button" class="icon-btn" data-close-modal="notifModal">&times;</button></div>
       <div id="notifListBody"></div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-outline" data-close-modal="notifModal">Cerrar</button>
-        <button type="button" class="btn btn-primary" id="btnMarkAllNotifsRead">Marcar todas leídas</button>
-      </div>
+      <div class="modal-footer"><button type="button" class="btn btn-outline" data-close-modal="notifModal">Cerrar</button><button type="button" class="btn btn-primary" id="btnMarkAllNotifsRead">Marcar todas leídas</button></div>
     </div>
   </div>
 
-  <!-- MODAL: VISOR DE ARCHIVOS -->
   <div class="modal-backdrop" id="filePreviewModal" role="dialog" aria-modal="true">
     <div class="modal-box">
-      <div class="modal-header">
-        <h3 class="modal-title" id="filePreviewTitle">Archivo adjunto</h3>
-        <button type="button" class="icon-btn" data-close-modal="filePreviewModal" aria-label="Cerrar">&times;</button>
-      </div>
+      <div class="modal-header"><h3 class="modal-title" id="filePreviewTitle">Archivo adjunto</h3><button type="button" class="icon-btn" data-close-modal="filePreviewModal">&times;</button></div>
       <div id="filePreviewBody" class="file-preview-container"></div>
     </div>
   </div>
 
-  <!-- MODAL: CONFIRMACIÓN -->
   <div class="modal-backdrop" id="confirmModal" role="alertdialog" aria-modal="true">
     <div class="modal-box modal-sm">
-      <div class="modal-header">
-        <h3 class="modal-title" id="confirmModalTitle">Confirmar acción</h3>
-        <button type="button" class="icon-btn" data-close-modal="confirmModal" aria-label="Cerrar">&times;</button>
-      </div>
+      <div class="modal-header"><h3 class="modal-title" id="confirmModalTitle">Confirmar acción</h3><button type="button" class="icon-btn" data-close-modal="confirmModal">&times;</button></div>
       <div id="confirmModalBody" style="font-size:0.95rem;line-height:1.5"></div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-outline" data-close-modal="confirmModal">Cancelar</button>
-        <button type="button" class="btn btn-danger" id="btnAcceptConfirm">Confirmar</button>
-      </div>
+      <div class="modal-footer"><button type="button" class="btn btn-outline" data-close-modal="confirmModal">Cancelar</button><button type="button" class="btn btn-danger" id="btnAcceptConfirm">Confirmar</button></div>
     </div>
   </div>
 
-  <!-- ÁREA DE IMPRESIÓN / PDF -->
   <div id="print-report"></div>
-
-  <!-- TOASTS -->
   <div class="toast-container" id="toastContainer"></div>
 
-  <!-- BANNER DE ALARMA EN VIVO -->
   <div class="alarm-banner" id="alarmBanner" role="alertdialog" aria-live="assertive">
     <div class="alarm-banner-title" id="alarmBannerTitle">Hora de medicación</div>
     <div id="alarmBannerBody" style="font-size:0.9rem"></div>
@@ -686,6 +856,11 @@
   <script src="./js/calendarSync.js"></script>
   <script src="./js/ui.js"></script>
   <script src="./js/modules/salud.js"></script>
+  <script src="./js/modules/agenda.js"></script>
+  <script src="./js/modules/listas.js"></script>
+  <script src="./js/modules/comidas.js"></script>
+  <script src="./js/modules/mantenimiento.js"></script>
+  <script src="./js/modules/gastos.js"></script>
   <script src="./js/modules/usuarios.js"></script>
   <script src="./js/app.js"></script>
 </body>

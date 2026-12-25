@@ -12,6 +12,7 @@
     salud: 'Salud',
     agenda: 'Agenda y Tareas',
     listas: 'Listas',
+    comidas: 'Comidas',
     mantenimiento: 'Mantenimiento',
     gastos: 'Gastos y Pagos'
   };
@@ -168,7 +169,7 @@
       U.byId('usrActivo').checked = true;
       U.byId('usrRol').value = 'miembro';
       document.querySelectorAll('input[name="usrModulo"]').forEach(function (cb) {
-        cb.checked = ['salud', 'agenda', 'listas'].indexOf(cb.value) !== -1;
+        cb.checked = ['salud', 'agenda', 'listas', 'comidas'].indexOf(cb.value) !== -1;
       });
     }
     syncRolModulesVisibility();

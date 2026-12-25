@@ -268,6 +268,66 @@
     return new Blob([new Uint8Array(byteNumbers)], { type: mimeType || 'application/octet-stream' });
   }
 
+  function parseJsonSafe(str, fallback) {
+    try {
+      var parsed = JSON.parse(String(str || ''));
+      return parsed !== null && parsed !== undefined ? parsed : fallback;
+    } catch (e) {
+      return fallback;
+    }
+  }
+
+  function formatCurrency(amount, currency) {
+    var num = Number(amount) || 0;
+    var cur = String(currency || 'ARS').toUpperCase();
+    try {
+      return new Intl.NumberFormat('es-AR', {
+        style: 'currency',
+        currency: cur === 'USD' ? 'USD' : 'ARS',
+        maximumFractionDigits: cur === 'USD' ? 2 : 0
+      }).format(num);
+    } catch (e) {
+      return cur + ' ' + num.toLocaleString('es-AR');
+    }
+  }
+
+  function getMondayISO(dateObj) {
+    var s = getStartOfWeek(dateObj || new Date());
+    return toISO(s);
+  }
+
+  /**
+   * Calcula la edad legible a partir de YYYY-MM-DD.
+   * Si contiene texto libre previo (ej: "42 años"), lo devuelve tal cual.
+   */
+  function calculateAgeLabel(fechaNac) {
+    var raw = String(fechaNac || '').trim();
+    if (!raw) return '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+    var dob = fromISO(raw);
+    var now = new Date();
+    var years = now.getFullYear() - dob.getFullYear();
+    var mDiff = now.getMonth() - dob.getMonth();
+    if (mDiff < 0 || (mDiff === 0 && now.getDate() < dob.getDate())) {
+      years--;
+    }
+    if (years < 0) return '';
+    if (years === 0) {
+      var months = (now.getFullYear() - dob.getFullYear()) * 12 + (now.getMonth() - dob.getMonth());
+      if (now.getDate() < dob.getDate()) months--;
+      months = Math.max(0, months);
+      return months === 1 ? '1 mes' : months + ' meses';
+    }
+    return years === 1 ? '1 año' : years + ' años';
+  }
+
+  function daysUntil(isoDate) {
+    if (!isoDate || !/^\d{4}-\d{2}-\d{2}/.test(String(isoDate))) return null;
+    var target = fromISO(String(isoDate).slice(0, 10));
+    var today = fromISO(getTodayISO());
+    return Math.round((target.getTime() - today.getTime()) / (24 * 3600 * 1000));
+  }
+
   window.HogarUtils = {
     CACHE_KEY: CACHE_KEY,
     DEMO_DB_KEY: DEMO_DB_KEY,
@@ -287,6 +347,11 @@
     formatDateTimeShort: formatDateTimeShort,
     getStartOfWeek: getStartOfWeek,
     getEndOfWeek: getEndOfWeek,
+    getMondayISO: getMondayISO,
+    calculateAgeLabel: calculateAgeLabel,
+    daysUntil: daysUntil,
+    formatCurrency: formatCurrency,
+    parseJsonSafe: parseJsonSafe,
     escapeHtml: escapeHtml,
     toBool: toBool,
     triggerDownload: triggerDownload,

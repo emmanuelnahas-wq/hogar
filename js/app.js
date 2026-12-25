@@ -1,5 +1,6 @@
 /**
- * HOGAR — Controlador principal de la PWA (js/app.js)
+ * HOGAR — Controlador principal de la PWA (js/app.js v2.0)
+ * Integra Salud, Agenda, Listas, Comidas, Vehículos/Mantenimiento, Gastos y Familia.
  */
 (function () {
   'use strict';
@@ -10,10 +11,17 @@
 
   var appState = null;
   var activeTab = 'hoy';
+  var activeHogarSubtab = 'comidas';
   var isSyncing = false;
 
   function getState() {
     return appState;
+  }
+
+  function hasAccess(mod) {
+    if (!appState || !appState.user) return false;
+    if (appState.user.rol === 'admin') return true;
+    return Array.isArray(appState.user.modulos) && appState.user.modulos.indexOf(mod) !== -1;
   }
 
   function updateSyncPill(status, label) {
@@ -64,14 +72,25 @@
   }
 
   function applyModulePermissions() {
-    var mods = (appState && appState.user && appState.user.modulos) || [];
-    var isAdmin = appState && appState.user && appState.user.rol === 'admin';
     ['salud', 'agenda', 'listas'].forEach(function (tab) {
-      var allowed = isAdmin || mods.indexOf(tab) !== -1;
+      var allowed = hasAccess(tab);
       document.querySelectorAll('[data-tab="' + tab + '"]').forEach(function (btn) {
         btn.classList.toggle('hidden', !allowed);
       });
     });
+
+    ['comidas', 'mantenimiento', 'gastos'].forEach(function (sub) {
+      var allowed = hasAccess(sub);
+      document.querySelectorAll('[data-hogar-tab="' + sub + '"]').forEach(function (btn) {
+        btn.classList.toggle('hidden', !allowed);
+      });
+    });
+
+    // Si el subtab activo de Hogar no está permitido, pasar al primero disponible
+    if (activeHogarSubtab !== 'familia' && !hasAccess(activeHogarSubtab)) {
+      var firstOk = ['comidas', 'mantenimiento', 'gastos'].find(hasAccess) || 'familia';
+      switchHogarSubtab(firstOk, true);
+    }
   }
 
   function switchTab(tabName) {
@@ -86,28 +105,56 @@
     renderAll();
   }
 
+  function switchHogarSubtab(subName, skipRender) {
+    activeHogarSubtab = subName;
+    document.querySelectorAll('[data-hogar-tab]').forEach(function (btn) {
+      btn.classList.toggle('active', btn.dataset.hogarTab === subName);
+    });
+    document.querySelectorAll('.hogar-subview').forEach(function (sec) {
+      sec.classList.toggle('active', sec.id === 'hogar-sub-' + subName);
+    });
+    if (!skipRender) renderAll();
+  }
+
   function renderHoyDashboard() {
     if (!appState || !appState.user) return;
-    var saludo = U.byId('hoyGreeting');
     var name = appState.user.apodo || (appState.user.nombre || '').split(' ')[0] || 'Hola';
-    saludo.textContent = 'Hola, ' + name;
+    U.byId('hoyGreeting').textContent = 'Hola, ' + name;
     U.byId('hoyDateSub').textContent = U.formatDateLongEs(U.getTodayISO());
 
-    var hasSalud = appState.user.rol === 'admin' || (appState.user.modulos || []).indexOf('salud') !== -1;
-    var summary = hasSalud && window.SaludModule ? window.SaludModule.getTodaySummary() : { totalDoses: 0, takenDoses: 0, pendingCount: 0, nextDoses: [] };
+    var sSummary = hasAccess('salud') && window.SaludModule ? window.SaludModule.getTodaySummary() : { totalDoses: 0, takenDoses: 0, pendingCount: 0, nextDoses: [] };
+    var aSummary = hasAccess('agenda') && window.AgendaModule ? window.AgendaModule.getHoySummary() : { totalPendientes: 0, misTareas: [], proximosEventos: [] };
+    var mAlerts = hasAccess('mantenimiento') && window.MantenimientoModule ? window.MantenimientoModule.getUpcomingAlerts() : [];
+    var gAlerts = hasAccess('gastos') && window.GastosModule ? window.GastosModule.getUpcomingPayments() : [];
 
     U.byId('hoyStatsGrid').innerHTML =
-      '<div class="stat-card"><div class="stat-value">' + summary.pendingCount + '</div><div class="stat-label">Tomas pend.</div></div>' +
-      '<div class="stat-card"><div class="stat-value">' + summary.takenDoses + '/' + summary.totalDoses + '</div><div class="stat-label">Tomadas hoy</div></div>' +
-      '<div class="stat-card"><div class="stat-value">' + ((appState.notificaciones || []).filter(function (n) { return !n.leida; }).length) + '</div><div class="stat-label">Novedades</div></div>';
+      '<div class="stat-card"><div class="stat-value">' + sSummary.pendingCount + '</div><div class="stat-label">Tomas pend.</div></div>' +
+      '<div class="stat-card"><div class="stat-value">' + aSummary.totalPendientes + '</div><div class="stat-label">Tareas pend.</div></div>' +
+      '<div class="stat-card"><div class="stat-value" style="color:' + ((mAlerts.length + gAlerts.length) ? 'var(--warning)' : 'var(--primary)') + '">' + (mAlerts.length + gAlerts.length) + '</div><div class="stat-label">Vencimientos</div></div>';
 
-    var nextBox = U.byId('hoyNextDosesList');
-    if (!hasSalud) {
-      nextBox.innerHTML = '<div class="text-muted">No tienes permiso al módulo Salud.</div>';
-    } else if (!summary.nextDoses.length) {
-      nextBox.innerHTML = '<div class="empty-state" style="padding:1rem">¡Todo al día! Sin tomas pendientes por hoy.</div>';
+    // Comidas de hoy
+    var comidasCard = U.byId('hoyComidasCard');
+    if (hasAccess('comidas') && window.ComidasModule) {
+      var meals = window.ComidasModule.getTodayMeals();
+      var hasAnyMeal = Boolean(meals.almuerzo || meals.cena);
+      comidasCard.classList.toggle('hidden', !hasAnyMeal);
+      if (hasAnyMeal) {
+        U.byId('hoyComidasBody').innerHTML =
+          (meals.almuerzo ? '<div><strong>Almuerzo:</strong> ' + U.escapeHtml(meals.almuerzo) + '</div>' : '') +
+          (meals.cena ? '<div><strong>Cena:</strong> ' + U.escapeHtml(meals.cena) + '</div>' : '');
+      }
     } else {
-      nextBox.innerHTML = summary.nextDoses.map(function (d) {
+      comidasCard.classList.add('hidden');
+    }
+
+    // Próximas tomas
+    var nextBox = U.byId('hoyNextDosesList');
+    if (!hasAccess('salud')) {
+      nextBox.innerHTML = '<div class="text-muted">Sin acceso al módulo Salud.</div>';
+    } else if (!sSummary.nextDoses.length) {
+      nextBox.innerHTML = '<div class="empty-state" style="padding:0.9rem">¡Todo al día! Sin tomas pendientes por hoy.</div>';
+    } else {
+      nextBox.innerHTML = sSummary.nextDoses.map(function (d) {
         return (
           '<div class="dose-item status-pending">' +
             '<div class="dose-top">' +
@@ -125,10 +172,31 @@
       }).join('');
     }
 
+    // Mis tareas y próximos eventos
+    var agHtml = '';
+    if (hasAccess('agenda')) {
+      aSummary.misTareas.forEach(function (t) {
+        agHtml += '<div style="margin-bottom:0.45rem;font-size:0.86rem">✅ <strong>' + U.escapeHtml(t.titulo) + '</strong>' + (t.fecha_limite ? ' <span class="text-muted">(' + U.formatDateEs(t.fecha_limite) + ')</span>' : '') + '</div>';
+      });
+      aSummary.proximosEventos.forEach(function (ev) {
+        agHtml += '<div style="margin-bottom:0.45rem;font-size:0.86rem">📅 <strong>' + U.escapeHtml(ev.titulo) + '</strong> <span class="text-muted">(' + U.formatDateEs(ev.fecha_inicio) + (ev.hora_inicio ? ' ' + ev.hora_inicio : '') + ')</span></div>';
+      });
+    }
+    U.byId('hoyAgendaBody').innerHTML = agHtml || '<div class="text-muted">Sin tareas ni eventos próximos.</div>';
+
+    // Vencimientos próximos (pagos + mantenimiento/seguro/VTV)
+    var vencHtml = '';
+    gAlerts.slice(0, 4).forEach(function (g) {
+      vencHtml += '<div style="margin-bottom:0.45rem;font-size:0.86rem">💸 <strong>' + U.escapeHtml(g.title) + '</strong> · <span class="' + (g.level === 'danger' ? 'status-dot-danger' : 'status-dot-warn') + '">' + U.escapeHtml(g.detail) + '</span></div>';
+    });
+    mAlerts.slice(0, 4).forEach(function (m) {
+      vencHtml += '<div style="margin-bottom:0.45rem;font-size:0.86rem">🚗 <strong>' + U.escapeHtml(m.title) + '</strong> · <span class="' + (m.level === 'danger' ? 'status-dot-danger' : 'status-dot-warn') + '">' + U.escapeHtml(m.detail) + '</span></div>';
+    });
+    U.byId('hoyVencimientosBody').innerHTML = vencHtml || '<div class="text-muted">Sin vencimientos cercanos.</div>';
+
     // Últimas 3 novedades
-    var nBox = U.byId('hoyRecentNotifs');
     var recent = (appState.notificaciones || []).slice(0, 3);
-    nBox.innerHTML = recent.length
+    U.byId('hoyRecentNotifs').innerHTML = recent.length
       ? recent.map(function (n) {
           return (
             '<div class="notif-item ' + (n.leida ? '' : 'unread') + '">' +
@@ -144,24 +212,25 @@
     if (!appState) return;
     renderHoyDashboard();
     if (window.SaludModule) window.SaludModule.render();
+    if (window.AgendaModule) window.AgendaModule.render();
+    if (window.ListasModule) window.ListasModule.render();
+    if (window.ComidasModule) window.ComidasModule.render();
+    if (window.MantenimientoModule) window.MantenimientoModule.render();
+    if (window.GastosModule) window.GastosModule.render();
     if (window.UsuariosModule) window.UsuariosModule.render();
     UI.updateNotifBadge(appState.notificaciones || []);
     UI.renderNotificationsList(appState.notificaciones || []);
   }
 
   function saveCache(data) {
-    try {
-      U.safeSet(U.CACHE_KEY, JSON.stringify(data));
-    } catch (e) {}
+    try { U.safeSet(U.CACHE_KEY, JSON.stringify(data)); } catch (e) {}
   }
 
   function loadCache() {
     try {
       var raw = U.safeGet(U.CACHE_KEY);
       return raw ? JSON.parse(raw) : null;
-    } catch (e) {
-      return null;
-    }
+    } catch (e) { return null; }
   }
 
   function syncFromServer(showFeedback) {
@@ -173,11 +242,7 @@
     return API.apiCall('bootstrap', {}).then(function (data) {
       appState = data;
       saveCache(data);
-      if (API.isDemoMode()) {
-        updateSyncPill('demo', '● Modo Demo local');
-      } else {
-        updateSyncPill('ok', '● Sincronizado ' + U.getNowHHMM());
-      }
+      updateSyncPill(API.isDemoMode() ? 'demo' : 'ok', API.isDemoMode() ? '● Modo Demo local' : '● Sincronizado ' + U.getNowHHMM());
       showAppShell();
       if (showFeedback) UI.showToast('Datos actualizados');
     }).catch(function (err) {
@@ -205,13 +270,9 @@
     });
   }
 
-  /* =========================================
-     GOOGLE IDENTITY SERVICES
-     ========================================= */
   function initGoogleSignInButton(clientId) {
     var slot = U.byId('googleSignInBtn');
     if (!slot) return;
-
     function renderBtn() {
       if (!window.google || !window.google.accounts || !window.google.accounts.id) return false;
       window.google.accounts.id.initialize({
@@ -229,15 +290,10 @@
       });
       slot.innerHTML = '';
       window.google.accounts.id.renderButton(slot, {
-        theme: 'outline',
-        size: 'large',
-        shape: 'pill',
-        text: 'signin_with',
-        width: 280
+        theme: 'outline', size: 'large', shape: 'pill', text: 'signin_with', width: 280
       });
       return true;
     }
-
     if (!renderBtn()) {
       var tries = 0;
       var iv = setInterval(function () {
@@ -259,20 +315,18 @@
     showAuthScreen('');
   }
 
-  /* =========================================
-     ENLACE DE EVENTOS GLOBALES
-     ========================================= */
   function bindEvents() {
     document.querySelectorAll('.bottom-nav-btn, .desktop-tab-btn').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        switchTab(btn.dataset.tab);
-      });
+      btn.addEventListener('click', function () { switchTab(btn.dataset.tab); });
+    });
+
+    document.querySelectorAll('[data-hogar-tab]').forEach(function (btn) {
+      btn.addEventListener('click', function () { switchHogarSubtab(btn.dataset.hogarTab); });
     });
 
     U.byId('btnThemeToggle').addEventListener('click', UI.toggleTheme);
     U.byId('btnSync').addEventListener('click', function () { syncFromServer(true); });
 
-    // Notificaciones
     U.byId('btnNotifBell').addEventListener('click', function () {
       UI.renderNotificationsList((appState && appState.notificaciones) || []);
       UI.openModal('notifModal');
@@ -287,21 +341,24 @@
 
     // Accesos rápidos de la pantalla Hoy
     U.byId('qaEventual').addEventListener('click', function () {
-      switchTab('salud');
-      window.SaludModule.openEventualModal();
+      switchTab('salud'); window.SaludModule.openEventualModal();
+    });
+    U.byId('qaSuper').addEventListener('click', function () {
+      switchTab('listas');
+    });
+    U.byId('qaTarea').addEventListener('click', function () {
+      switchTab('agenda'); window.AgendaModule.switchSubtab('tareas'); window.AgendaModule.openTareaModal();
+    });
+    U.byId('qaGasto').addEventListener('click', function () {
+      switchTab('hogar'); switchHogarSubtab('gastos'); window.GastosModule.openGastoModal();
+    });
+    U.byId('qaComidas').addEventListener('click', function () {
+      switchTab('hogar'); switchHogarSubtab('comidas');
     });
     U.byId('qaEstudio').addEventListener('click', function () {
-      switchTab('salud');
-      window.SaludModule.switchSubtab('estudios');
-      window.SaludModule.openEstModal();
-    });
-    U.byId('qaMed').addEventListener('click', function () {
-      switchTab('salud');
-      window.SaludModule.switchSubtab('medicacion');
-      window.SaludModule.openMedModal();
+      switchTab('salud'); window.SaludModule.switchSubtab('estudios'); window.SaludModule.openEstModal();
     });
 
-    // Botones de acceso en pantalla Login
     U.byId('btnEnterDemo').addEventListener('click', function () {
       API.saveSession({ mode: 'demo' });
       syncFromServer(false);
@@ -316,22 +373,19 @@
 
     U.byId('connectForm').addEventListener('submit', function (e) {
       e.preventDefault();
-      var url = U.byId('cfgScriptUrl').value.trim();
-      var cid = U.byId('cfgClientId').value.trim();
-      U.saveRuntimeConfigOverride(url, cid);
+      U.saveRuntimeConfigOverride(U.byId('cfgScriptUrl').value.trim(), U.byId('cfgClientId').value.trim());
       UI.closeModal('connectModal');
-      UI.showToast('Configuración guardada en este dispositivo');
+      UI.showToast('Configuración guardada');
       showAuthScreen('');
     });
 
     U.byId('btnClearConnectOverride').addEventListener('click', function () {
       U.clearRuntimeConfigOverride();
       UI.closeModal('connectModal');
-      UI.showToast('Se restableció la configuración de config.js');
+      UI.showToast('Se restableció config.js');
       showAuthScreen('');
     });
 
-    // Cerrar modales con botón [data-close-modal] o click en el backdrop
     document.querySelectorAll('[data-close-modal]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var id = btn.dataset.closeModal;
@@ -351,7 +405,6 @@
       });
     });
 
-    // Navegación desde Service Worker (notificaciones push)
     if (navigator.serviceWorker) {
       navigator.serviceWorker.addEventListener('message', function (ev) {
         if (ev.data && ev.data.type === 'NAVIGATE_TAB' && ev.data.tab) {
@@ -371,23 +424,27 @@
     UI.applyTheme(UI.getTheme());
     registerServiceWorker();
 
-    window.SaludModule.init({
+    var commonOpts = {
       getState: getState,
       onDataChanged: function () { return syncFromServer(false); }
-    });
+    };
+
+    window.SaludModule.init(commonOpts);
+    window.AgendaModule.init(commonOpts);
+    window.ListasModule.init(commonOpts);
+    window.ComidasModule.init(commonOpts);
+    window.MantenimientoModule.init(commonOpts);
+    window.GastosModule.init(commonOpts);
     window.UsuariosModule.init({
       getState: getState,
-      onDataChanged: function () { return syncFromServer(false); },
+      onDataChanged: commonOpts.onDataChanged,
       onLogout: logout
     });
 
     bindEvents();
 
-    // Revisar si hay hash #tab=...
     var hashMatch = location.hash.match(/tab=([a-z]+)/i);
-    if (hashMatch && hashMatch[1]) {
-      activeTab = hashMatch[1].toLowerCase();
-    }
+    if (hashMatch && hashMatch[1]) activeTab = hashMatch[1].toLowerCase();
 
     var session = API.getSession();
     if (session && session.mode === 'demo') {

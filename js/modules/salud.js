@@ -229,18 +229,34 @@
     );
   }
 
+  function formatPesoAltura(p) {
+    var parts = [];
+    var peso = p && p.peso !== '' && p.peso !== undefined ? Number(String(p.peso).replace(',', '.')) : NaN;
+    var altura = p && p.altura !== '' && p.altura !== undefined ? Number(String(p.altura).replace(',', '.')) : NaN;
+    if (!isNaN(peso) && peso > 0) parts.push(peso + ' kg');
+    if (!isNaN(altura) && altura > 0) parts.push(altura + ' cm');
+    if (!isNaN(peso) && peso > 0 && !isNaN(altura) && altura > 0) {
+      var m = altura >= 3 ? altura / 100 : altura;
+      if (m > 0) {
+        var imc = (peso / (m * m)).toFixed(1);
+        parts.push('IMC ' + imc);
+      }
+    }
+    return parts.join(' · ');
+  }
+
   function renderPatientHeader(patient) {
     var sel = U.byId('saludPatientSelect');
     var banner = U.byId('saludPatientBanner');
     var perfiles = getSaludData().perfiles;
 
     if (!patient) {
-      sel.innerHTML = '<option value="">Sin pacientes</option>';
+      sel.innerHTML = '<option value="">Sin personas</option>';
       sel.disabled = true;
       banner.innerHTML =
-        '<div><h2>Sin paciente seleccionado</h2>' +
+        '<div><h2>Sin persona seleccionada</h2>' +
         '<div class="patient-meta">Crea un perfil familiar para organizar medicación, antecedentes y estudios.</div></div>' +
-        '<button type="button" class="btn btn-primary btn-sm" id="btnBannerAddPerfil">+ Nuevo Paciente</button>';
+        '<button type="button" class="btn btn-primary btn-sm" id="btnBannerAddPerfil">+ Nueva Persona</button>';
       var b = U.byId('btnBannerAddPerfil');
       if (b) b.addEventListener('click', function () { openPerfilModal(); });
       return;
@@ -252,13 +268,16 @@
     }).join('');
 
     var meta = [];
-    if (patient.fecha_nac) meta.push(U.escapeHtml(patient.fecha_nac));
+    var ageLbl = U.calculateAgeLabel(patient.fecha_nac);
+    if (ageLbl) meta.push(U.escapeHtml(ageLbl));
     if (patient.dni) meta.push('DNI ' + U.escapeHtml(patient.dni));
     if (patient.grupo_sanguineo) meta.push('Grupo ' + U.escapeHtml(patient.grupo_sanguineo));
+    var biometry = formatPesoAltura(patient);
+    if (biometry) meta.push(U.escapeHtml(biometry));
     if (patient.obra_social) meta.push(U.escapeHtml(patient.obra_social));
 
     banner.innerHTML =
-      '<div><h2>' + U.escapeHtml(patient.nombre) + '</h2>' +
+      '<div><h2>' + U.escapeHtml(patient.nombre) + (patient.usuario_email ? ' <span class="badge badge-pending" style="vertical-align:middle">Usuario</span>' : '') + '</h2>' +
       '<div class="patient-meta">' +
         '<span>' + (meta.join(' · ') || 'Sin datos adicionales') + '</span>' +
         '<span class="allergy-badge">Alergias: ' + U.escapeHtml(patient.alergias || 'Ninguna') + '</span>' +
@@ -275,7 +294,7 @@
         '<div class="stat-card"><div class="stat-value">0</div><div class="stat-label">Activos</div></div>' +
         '<div class="stat-card"><div class="stat-value">0</div><div class="stat-label">Pendientes</div></div>' +
         '<div class="stat-card"><div class="stat-value">0/0</div><div class="stat-label">Tomadas</div></div>';
-      U.byId('saludTodayDoseList').innerHTML = '<div class="empty-state">Crea un paciente en la pestaña "Pacientes" para comenzar.</div>';
+      U.byId('saludTodayDoseList').innerHTML = '<div class="empty-state">Crea una persona en la pestaña "Personas" para comenzar.</div>';
       U.byId('saludTodayEventualList').innerHTML = '';
       return;
     }
@@ -307,7 +326,7 @@
 
     if (!patient) {
       labelEl.textContent = U.formatDateLongEs(calSelectedDate);
-      contentEl.innerHTML = '<div class="empty-state">Agrega un paciente para ver su calendario.</div>';
+      contentEl.innerHTML = '<div class="empty-state">Agrega una persona para ver su calendario.</div>';
       return;
     }
 
@@ -386,7 +405,7 @@
 
   function renderMeds(patient) {
     if (!patient) {
-      U.byId('saludActiveMedsGrid').innerHTML = '<div class="card empty-state">Primero crea un paciente.</div>';
+      U.byId('saludActiveMedsGrid').innerHTML = '<div class="card empty-state">Primero crea una persona.</div>';
       U.byId('saludArchivedMedsGrid').innerHTML = '<div class="card empty-state">El historial está vacío.</div>';
       return;
     }
@@ -448,7 +467,7 @@
   function renderAntecedentes(patient) {
     var grid = U.byId('saludAntecedentesGrid');
     if (!patient) {
-      grid.innerHTML = '<div class="card empty-state">Primero crea un paciente.</div>';
+      grid.innerHTML = '<div class="card empty-state">Primero crea una persona.</div>';
       return;
     }
     var list = getSaludData().antecedentes.filter(function (a) {
@@ -480,7 +499,7 @@
   function renderEstudios(patient) {
     var grid = U.byId('saludEstudiosGrid');
     if (!patient) {
-      grid.innerHTML = '<div class="card empty-state">Primero crea un paciente.</div>';
+      grid.innerHTML = '<div class="card empty-state">Primero crea una persona.</div>';
       return;
     }
     var list = getSaludData().estudios.filter(function (e) { return e.perfil_id === patient.id; })
@@ -511,7 +530,7 @@
     var grid = U.byId('saludPacientesGrid');
     var perfiles = getSaludData().perfiles;
     if (!perfiles.length) {
-      grid.innerHTML = '<div class="card empty-state"><strong>No hay pacientes registrados.</strong><p class="text-muted mt-1">Pulsa "+ Nuevo Paciente" para crear el primer perfil.</p></div>';
+      grid.innerHTML = '<div class="card empty-state"><strong>No hay personas registradas.</strong><p class="text-muted mt-1">Pulsa "+ Nueva Persona" para crear el primer perfil.</p></div>';
       return;
     }
     var cur = getActivePatient();
@@ -520,14 +539,20 @@
     grid.innerHTML = perfiles.map(function (p) {
       var isCurrent = cur && p.id === cur.id;
       var activeCount = allMeds.filter(function (m) { return m.perfil_id === p.id && !m.archivado; }).length;
+      var ageLbl = U.calculateAgeLabel(p.fecha_nac);
+      var biometry = formatPesoAltura(p);
       return (
         '<div class="card" style="' + (isCurrent ? 'border-color:var(--primary);border-width:2px' : '') + '">' +
           '<div class="card-header" style="margin-bottom:0.4rem">' +
             '<div><div style="font-weight:800;font-size:1.05rem">' + U.escapeHtml(p.nombre) + '</div>' +
-            '<div class="text-muted">' + U.escapeHtml(p.fecha_nac || 'Edad N/D') + (p.dni ? ' · DNI ' + U.escapeHtml(p.dni) : '') + (p.grupo_sanguineo ? ' · ' + U.escapeHtml(p.grupo_sanguineo) : '') + '</div></div>' +
-            (isCurrent ? '<span class="badge badge-pending">Activo</span>' : '') +
+            '<div class="text-muted">' + U.escapeHtml(ageLbl || 'Edad N/D') + (p.dni ? ' · DNI ' + U.escapeHtml(p.dni) : '') + (p.grupo_sanguineo ? ' · ' + U.escapeHtml(p.grupo_sanguineo) : '') + '</div></div>' +
+            '<div class="flex-wrap-gap">' +
+              (p.usuario_email ? '<span class="badge badge-teal">Usuario</span>' : '') +
+              (isCurrent ? '<span class="badge badge-pending">Activa</span>' : '') +
+            '</div>' +
           '</div>' +
           '<div style="font-size:0.85rem;margin-bottom:0.8rem">' +
+            (biometry ? '<div><strong>Medidas:</strong> ' + U.escapeHtml(biometry) + '</div>' : '') +
             '<div><strong>Alergias:</strong> ' + U.escapeHtml(p.alergias || 'Ninguna') + '</div>' +
             (p.obra_social ? '<div><strong>Obra social:</strong> ' + U.escapeHtml(p.obra_social) + '</div>' : '') +
             '<div><strong>Tratamientos activos:</strong> ' + activeCount + '</div>' +
@@ -535,7 +560,7 @@
           '<div class="flex-wrap-gap">' +
             (!isCurrent ? '<button type="button" class="btn btn-sm btn-primary" data-salud-action="select-perfil" data-id="' + U.escapeHtml(p.id) + '">Usar</button>' : '') +
             '<button type="button" class="btn btn-sm btn-outline" data-salud-action="edit-perfil" data-id="' + U.escapeHtml(p.id) + '">Editar</button>' +
-            '<button type="button" class="btn btn-sm btn-danger-soft" data-salud-action="delete-perfil" data-id="' + U.escapeHtml(p.id) + '">Eliminar</button>' +
+            (!p.usuario_email ? '<button type="button" class="btn btn-sm btn-danger-soft" data-salud-action="delete-perfil" data-id="' + U.escapeHtml(p.id) + '">Eliminar</button>' : '') +
           '</div>' +
         '</div>'
       );
@@ -582,7 +607,7 @@
 
   function openMedModal(medId) {
     if (!getActivePatient()) {
-      UI.showToast('Primero crea un paciente');
+      UI.showToast('Primero crea una persona');
       switchSubtab('pacientes');
       openPerfilModal();
       return;
@@ -624,7 +649,7 @@
 
   function openEventualModal() {
     if (!getActivePatient()) {
-      UI.showToast('Primero crea un paciente');
+      UI.showToast('Primero crea una persona');
       return;
     }
     U.byId('eventualForm').reset();
@@ -638,17 +663,19 @@
     if (perfilId) {
       var p = getSaludData().perfiles.find(function (x) { return x.id === perfilId; });
       if (!p) return;
-      U.byId('perfilModalTitle').textContent = 'Editar Paciente';
+      U.byId('perfilModalTitle').textContent = 'Editar Persona';
       U.byId('perfilId').value = p.id;
       U.byId('perfilNombre').value = p.nombre;
-      U.byId('perfilNac').value = p.fecha_nac || '';
+      U.byId('perfilNac').value = /^\d{4}-\d{2}-\d{2}$/.test(String(p.fecha_nac || '')) ? p.fecha_nac : '';
+      U.byId('perfilPeso').value = p.peso !== undefined && p.peso !== '' ? p.peso : '';
+      U.byId('perfilAltura').value = p.altura !== undefined && p.altura !== '' ? p.altura : '';
       U.byId('perfilDni').value = p.dni || '';
       U.byId('perfilGrupo').value = p.grupo_sanguineo || '';
       U.byId('perfilObra').value = p.obra_social || '';
       U.byId('perfilAlergias').value = p.alergias || '';
       U.byId('perfilNotas').value = p.notas || '';
     } else {
-      U.byId('perfilModalTitle').textContent = 'Nuevo Paciente';
+      U.byId('perfilModalTitle').textContent = 'Nueva Persona';
       U.byId('perfilId').value = '';
     }
     UI.openModal('perfilModal');
@@ -656,7 +683,7 @@
 
   function openAntModal(antId) {
     if (!getActivePatient()) {
-      UI.showToast('Primero crea un paciente');
+      UI.showToast('Primero crea una persona');
       return;
     }
     U.byId('antForm').reset();
@@ -680,7 +707,7 @@
 
   function openEstModal(estId) {
     if (!getActivePatient()) {
-      UI.showToast('Primero crea un paciente');
+      UI.showToast('Primero crea una persona');
       return;
     }
     pendingEstudioFile = null;
@@ -751,7 +778,7 @@
 
   function handleSyncAllPatientGCal() {
     var patient = getActivePatient();
-    if (!patient) { UI.showToast('No hay paciente activo'); return; }
+    if (!patient) { UI.showToast('No hay persona activa'); return; }
     var activeMeds = getSaludData().medicaciones.filter(function (m) { return m.perfil_id === patient.id && !m.archivado; });
     if (!activeMeds.length) { UI.showToast('No hay tratamientos activos'); return; }
     if (API.isDemoMode()) {
@@ -776,7 +803,7 @@
 
   function exportPatientICS() {
     var p = getActivePatient();
-    if (!p) { UI.showToast('No hay paciente activo'); return; }
+    if (!p) { UI.showToast('No hay persona activa'); return; }
     var pending = getAllActiveDoses(p).filter(function (d) { return d.status === 'pending'; });
     if (!pending.length) { UI.showToast('No hay dosis pendientes'); return; }
     var safe = p.nombre.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 30);
@@ -848,7 +875,7 @@
   function buildPrintReportHTML() {
     var patient = getActivePatient();
     if (!patient) {
-      return '<div class="pr-header"><div><div class="pr-brand">HOGAR · Salud</div><div class="pr-sub">Sin paciente activo</div></div></div>';
+      return '<div class="pr-header"><div><div class="pr-brand">HOGAR · Salud</div><div class="pr-sub">Sin persona activa</div></div></div>';
     }
     var checked = document.querySelector('input[name="saludPdfRange"]:checked');
     var range = checked ? checked.value : 'all';
@@ -899,8 +926,9 @@
         '<div style="text-align:right;font-size:11px;color:#475569">Emitido: ' + U.formatDateEs(U.getTodayISO()) + '</div>' +
       '</div>' +
       '<div class="pr-patient-box">' +
-        '<strong>Paciente:</strong> ' + U.escapeHtml(patient.nombre) +
-        ' &nbsp;|&nbsp; <strong>Edad/Nac.:</strong> ' + U.escapeHtml(patient.fecha_nac || 'N/D') +
+        '<strong>Persona:</strong> ' + U.escapeHtml(patient.nombre) +
+        ' &nbsp;|&nbsp; <strong>Edad:</strong> ' + U.escapeHtml(U.calculateAgeLabel(patient.fecha_nac) || 'N/D') +
+        (formatPesoAltura(patient) ? ' &nbsp;|&nbsp; <strong>Medidas:</strong> ' + U.escapeHtml(formatPesoAltura(patient)) : '') +
         (patient.dni ? ' &nbsp;|&nbsp; <strong>DNI:</strong> ' + U.escapeHtml(patient.dni) : '') +
         (patient.grupo_sanguineo ? ' &nbsp;|&nbsp; <strong>Grupo:</strong> ' + U.escapeHtml(patient.grupo_sanguineo) : '') +
         (patient.obra_social ? ' &nbsp;|&nbsp; <strong>Obra social:</strong> ' + U.escapeHtml(patient.obra_social) : '') +
@@ -1098,6 +1126,8 @@
         id: U.byId('perfilId').value || '',
         nombre: U.byId('perfilNombre').value.trim(),
         fecha_nac: U.byId('perfilNac').value.trim(),
+        peso: U.byId('perfilPeso').value.trim(),
+        altura: U.byId('perfilAltura').value.trim(),
         dni: U.byId('perfilDni').value.trim(),
         grupo_sanguineo: U.byId('perfilGrupo').value.trim(),
         obra_social: U.byId('perfilObra').value.trim(),
@@ -1110,7 +1140,7 @@
           U.safeSet(ACTIVE_PATIENT_KEY, activePatientId);
         }
         UI.closeModal('perfilModal');
-        UI.showToast(payload.id ? 'Paciente actualizado' : 'Paciente creado');
+        UI.showToast(payload.id ? 'Persona actualizada' : 'Persona creada');
         if (onDataChanged) onDataChanged();
       }).catch(function (err) { UI.showToast(err.message); });
     });
@@ -1215,7 +1245,7 @@
           }
           UI.showToast('Importando datos de MediPlan...');
           API.apiCall('salud_importMediplan', { patients: parsed.patients }).then(function (res) {
-            UI.showToast('Importados ' + res.perfilesCreados + ' paciente(s) y ' + res.medsCreadas + ' tratamiento(s)', 3600);
+            UI.showToast('Importadas ' + res.perfilesCreados + ' persona(s) y ' + res.medsCreadas + ' tratamiento(s)', 3600);
             if (onDataChanged) onDataChanged();
           }).catch(function (err) { UI.showToast(err.message); });
         } catch (err) {
@@ -1273,19 +1303,19 @@
         activePatientId = id;
         U.safeSet(ACTIVE_PATIENT_KEY, activePatientId);
         render();
-        UI.showToast('Paciente activo cambiado');
+        UI.showToast('Persona activa cambiada');
       } else if (act === 'edit-perfil') {
         openPerfilModal(id);
       } else if (act === 'delete-perfil') {
         var pObj = getSaludData().perfiles.find(function (x) { return x.id === id; });
         UI.openConfirm(
-          'Eliminar paciente',
+          'Eliminar persona',
           '<p>¿Eliminar a <strong>' + U.escapeHtml(pObj ? pObj.nombre : '') + '</strong>?</p><div class="confirm-warning">Se darán de baja sus tratamientos, antecedentes y estudios.</div>',
           'Sí, eliminar',
           function () {
             API.apiCall('salud_deletePerfil', { id: id }).then(function () {
               if (activePatientId === id) activePatientId = '';
-              UI.showToast('Paciente eliminado');
+              UI.showToast('Persona eliminada');
               if (onDataChanged) onDataChanged();
             }).catch(function (err) { UI.showToast(err.message); });
           }

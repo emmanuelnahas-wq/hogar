@@ -1163,3 +1163,297 @@ textarea.form-control { min-height: 76px; resize: vertical; }
   .pr-check { display: inline-block; width: 14px; height: 14px; border: 1.5px solid #0f172a; border-radius: 2px; text-align: center; line-height: 12px; font-size: 10px; font-weight: bold; }
   .pr-footer { margin-top: 18px; padding-top: 8px; border-top: 1px solid #94a3b8; font-size: 9.5px; color: #475569; display: flex; justify-content: space-between; break-inside: avoid; }
 }
+
+/* =========================================
+   MÓDULOS V2.0: LISTAS, AGENDA, COMIDAS,
+   VEHÍCULOS/MANTENIMIENTO Y GASTOS
+   ========================================= */
+
+.hogar-subview { display: none; }
+.hogar-subview.active { display: block; }
+.agenda-subview { display: none; }
+.agenda-subview.active { display: block; }
+.comidas-subview { display: none; }
+.comidas-subview.active { display: block; }
+
+/* Listas de compras */
+.list-quick-add {
+  display: flex;
+  gap: 0.45rem;
+  margin-bottom: 0.75rem;
+}
+
+.list-quick-add input.qty-input {
+  max-width: 82px;
+  text-align: center;
+}
+
+.list-item-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-alt);
+  margin-bottom: 0.45rem;
+}
+
+.list-item-row.completed {
+  opacity: 0.62;
+}
+
+.list-item-row.completed .list-item-text {
+  text-decoration: line-through;
+}
+
+.list-check-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 2px solid var(--primary);
+  background: transparent;
+  color: #ffffff;
+  font-size: 0.95rem;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.list-check-btn.checked {
+  background: var(--success);
+  border-color: var(--success);
+}
+
+.list-item-body {
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.list-item-text {
+  font-weight: 700;
+  font-size: 0.95rem;
+  word-break: break-word;
+}
+
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.chip-btn {
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  border-radius: 999px;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  min-height: 34px;
+}
+
+.chip-btn:hover {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+/* Tareas */
+.task-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-soft);
+  border-left: 4px solid var(--primary);
+  border-radius: var(--radius-md);
+  padding: 0.85rem;
+  box-shadow: var(--shadow-sm);
+}
+
+.task-card.prio-alta { border-left-color: var(--danger); }
+.task-card.prio-baja { border-left-color: var(--teal); }
+.task-card.state-hecha { opacity: 0.68; border-left-color: var(--success); }
+.task-card.state-hecha .task-title { text-decoration: line-through; }
+.task-title { font-weight: 800; font-size: 0.98rem; }
+
+/* Plan semanal de comidas */
+.meal-day-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  padding: 0.85rem;
+  box-shadow: var(--shadow-sm);
+}
+
+.meal-day-card.today {
+  border-color: var(--teal);
+  border-width: 2px;
+}
+
+.meal-day-head {
+  font-weight: 800;
+  font-size: 0.95rem;
+  margin-bottom: 0.55rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  text-transform: capitalize;
+}
+
+.meal-slot-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  background: var(--bg-surface-alt);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  padding: 0.5rem 0.6rem;
+}
+
+.meal-slot-row + .meal-slot-row {
+  margin-top: 0.45rem;
+}
+
+.meal-slot-label {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  min-width: 68px;
+}
+
+.meal-slot-value {
+  flex: 1;
+  min-width: 0;
+  font-weight: 700;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.meal-slot-value.empty {
+  color: var(--text-muted);
+  font-weight: 500;
+  font-style: italic;
+}
+
+/* Vehículos y activos con foto de perfil + galería */
+.activo-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+}
+
+.activo-cover {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 190px;
+  background: linear-gradient(135deg, var(--primary-soft), var(--teal-soft));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 3rem;
+  overflow: hidden;
+  position: relative;
+  cursor: pointer;
+}
+
+.activo-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.activo-cover-badge {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+}
+
+.activo-body {
+  padding: 0.95rem;
+}
+
+.photo-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.65rem;
+  margin-top: 0.8rem;
+}
+
+.gallery-tile {
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--bg-surface-alt);
+}
+
+.gallery-tile.is-profile {
+  border-color: var(--teal);
+  border-width: 2px;
+}
+
+.gallery-thumb {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background: var(--border-soft);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.gallery-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.gallery-meta {
+  padding: 0.5rem;
+  font-size: 0.78rem;
+}
+
+.status-dot-ok { color: var(--success); font-weight: 700; }
+.status-dot-warn { color: var(--warning); font-weight: 700; }
+.status-dot-danger { color: var(--danger); font-weight: 700; }
+
+/* Gastos: barras simples de desglose */
+.breakdown-row {
+  margin-bottom: 0.6rem;
+}
+
+.breakdown-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.84rem;
+  font-weight: 700;
+  margin-bottom: 0.25rem;
+}
+
+.breakdown-bar-bg {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--border-soft);
+  overflow: hidden;
+}
+
+.breakdown-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--primary), var(--teal));
+}
+
+@media (min-width: 768px) {
+  .photo-gallery-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
