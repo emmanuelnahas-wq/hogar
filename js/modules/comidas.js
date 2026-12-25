@@ -5,7 +5,7 @@
   'use strict';
 
   var U = window.HogarUtils;
-  var API = window.HogarAPI;
+  var SYNC = window.HogarSync;
   var UI = window.HogarUI;
 
   var DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
@@ -239,10 +239,8 @@
         UI.showToast('La semana ya está completa.');
         return;
       }
-      API.apiCall('comidas_savePlanBatch', { slots: batch }).then(function () {
-        UI.showToast('¡Se completaron ' + batch.length + ' comida(s) al azar!');
-        if (onDataChanged) onDataChanged();
-      }).catch(function (err) { UI.showToast(err.message); });
+      SYNC.mutate('comidas_savePlanBatch', { slots: batch });
+      UI.showToast('¡Se completaron ' + batch.length + ' comida(s) al azar!');
     });
 
     U.byId('btnComidasSendSuper').addEventListener('click', function () {
@@ -272,7 +270,6 @@
       }
       window.ListasModule.addIngredientsToSuper(ingredients).then(function (res) {
         UI.showToast('Se enviaron ' + (res.added || 0) + ' ingrediente(s) nuevos a Supermercado');
-        if (onDataChanged) onDataChanged();
       }).catch(function (err) { UI.showToast(err.message); });
     });
 
@@ -290,49 +287,46 @@
       e.preventDefault();
       var menuId = U.byId('slotMenuSelect').value;
       var menuNombre = U.byId('slotMenuLibre').value.trim();
-      API.apiCall('comidas_setPlanSlot', {
+      UI.closeModal('slotModal');
+      SYNC.mutate('comidas_setPlanSlot', {
         semana_inicio: currentMondayISO,
         dia_semana: Number(U.byId('slotDia').value),
         momento: U.byId('slotMomento').value,
         menu_id: menuId,
         menu_nombre: menuNombre,
         notas: U.byId('slotNotas').value.trim()
-      }).then(function () {
-        UI.closeModal('slotModal');
-        UI.showToast('Comida guardada');
-        if (onDataChanged) onDataChanged();
-      }).catch(function (err) { UI.showToast(err.message); });
+      });
+      UI.showToast('Comida guardada');
     });
 
     U.byId('btnSlotClear').addEventListener('click', function () {
-      API.apiCall('comidas_setPlanSlot', {
+      UI.closeModal('slotModal');
+      SYNC.mutate('comidas_setPlanSlot', {
         semana_inicio: currentMondayISO,
         dia_semana: Number(U.byId('slotDia').value),
         momento: U.byId('slotMomento').value,
         menu_id: '',
         menu_nombre: ''
-      }).then(function () {
-        UI.closeModal('slotModal');
-        UI.showToast('Casilla vaciada');
-        if (onDataChanged) onDataChanged();
-      }).catch(function (err) { UI.showToast(err.message); });
+      });
+      UI.showToast('Casilla vaciada');
     });
 
     U.byId('menuForm').addEventListener('submit', function (e) {
       e.preventDefault();
+      var idVal = U.byId('menuId').value;
+      var isNew = !idVal;
       var payload = {
-        id: U.byId('menuId').value || '',
+        id: isNew ? U.uid('menu') : idVal,
+        _isNew: isNew,
         nombre: U.byId('menuNombre').value.trim(),
         categoria: U.byId('menuCategoria').value,
         momento: U.byId('menuMomento').value,
         ingredientes: U.byId('menuIngredientes').value.trim(),
         notas: U.byId('menuNotas').value.trim()
       };
-      API.apiCall('comidas_saveMenu', payload).then(function () {
-        UI.closeModal('menuModal');
-        UI.showToast(payload.id ? 'Menú actualizado' : 'Menú agregado');
-        if (onDataChanged) onDataChanged();
-      }).catch(function (err) { UI.showToast(err.message); });
+      UI.closeModal('menuModal');
+      SYNC.mutate('comidas_saveMenu', payload);
+      UI.showToast(isNew ? 'Menú agregado' : 'Menú actualizado');
     });
 
     document.body.addEventListener('click', function (e) {
@@ -350,25 +344,21 @@
         });
         var pick = pickRandomMenu(used, target.dataset.momento);
         if (!pick) { UI.showToast('Primero agrega menús a la base.'); return; }
-        API.apiCall('comidas_setPlanSlot', {
+        SYNC.mutate('comidas_setPlanSlot', {
           semana_inicio: currentMondayISO,
           dia_semana: Number(target.dataset.dia),
           momento: target.dataset.momento,
           menu_id: pick.id,
           menu_nombre: pick.nombre,
           notas: ''
-        }).then(function () {
-          UI.showToast('Sugerencia: ' + pick.nombre);
-          if (onDataChanged) onDataChanged();
-        }).catch(function (err) { UI.showToast(err.message); });
+        });
+        UI.showToast('Sugerencia: ' + pick.nombre);
       } else if (act === 'edit-menu') {
         openMenuModal(id);
       } else if (act === 'delete-menu') {
         UI.openConfirm('Eliminar menú', '<p>¿Eliminar este plato de la base de menús?</p>', 'Eliminar', function () {
-          API.apiCall('comidas_deleteMenu', { id: id }).then(function () {
-            UI.showToast('Menú eliminado');
-            if (onDataChanged) onDataChanged();
-          }).catch(function (err) { UI.showToast(err.message); });
+          SYNC.mutate('comidas_deleteMenu', { id: id });
+          UI.showToast('Menú eliminado');
         });
       }
     });

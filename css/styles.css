@@ -1457,3 +1457,62 @@ textarea.form-control { min-height: 76px; resize: vertical; }
     grid-template-columns: repeat(3, 1fr);
   }
 }
+
+/* =========================================
+   V2.1: LOGIN FOOTER Y STEPPER DE CANTIDADES
+   ========================================= */
+.auth-footer {
+  margin-top: 1.5rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--border-soft);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  letter-spacing: 0.01em;
+}
+
+.qty-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px;
+  flex-shrink: 0;
+}
+
+.qty-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: none;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 900;
+  font-size: 1rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.qty-val {
+  min-width: 24px;
+  text-align: center;
+  font-size: 0.8rem;
+  font-weight: 800;
+  padding: 0 3px;
+}
+
+.sync-pill.pending {
+  color: var(--warning);
+  background: var(--warning-soft);
+  cursor: pointer;
+}
+
+.sync-pill.syncing {
+  color: var(--primary);
+  background: var(--primary-soft);
+}

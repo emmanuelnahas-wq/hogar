@@ -8,6 +8,7 @@
 
   var U = window.HogarUtils;
   var API = window.HogarAPI;
+  var SYNC = window.HogarSync;
   var UI = window.HogarUI;
   var CAL = window.HogarCalendar;
 
@@ -434,7 +435,6 @@
               '</div>' +
               '<div class="flex-wrap-gap">' +
                 '<button type="button" class="btn btn-sm btn-teal" data-salud-action="gcal-med" data-id="' + U.escapeHtml(m.id) + '">📅 Google Calendar</button>' +
-                '<button type="button" class="btn btn-sm btn-outline" data-salud-action="ics-med" data-id="' + U.escapeHtml(m.id) + '">.ics</button>' +
                 '<button type="button" class="btn btn-sm btn-outline" data-salud-action="edit-med" data-id="' + U.escapeHtml(m.id) + '">Editar</button>' +
                 '<button type="button" class="btn btn-sm btn-warning-soft" data-salud-action="archive-med" data-id="' + U.escapeHtml(m.id) + '" data-val="1">Finalizar</button>' +
                 '<button type="button" class="btn btn-sm btn-danger-soft" data-salud-action="delete-med" data-id="' + U.escapeHtml(m.id) + '">Eliminar</button>' +
@@ -745,7 +745,7 @@
   }
 
   /* =========================================
-     GOOGLE CALENDAR Y .ICS
+     GOOGLE CALENDAR
      ========================================= */
   function getLeadMinutes() {
     return Number((U.byId('saludLeadTime') || {}).value) || 0;
@@ -755,24 +755,13 @@
     var patient = getActivePatient();
     var med = getSaludData().medicaciones.find(function (m) { return m.id === medId; });
     if (!patient || !med) return;
-    if (API.isDemoMode()) {
-      UI.showToast('En modo Demo descarga el archivo .ics para probar alarmas', 3400);
-      exportMedICS(medId);
-      return;
-    }
     UI.showToast('Conectando con Google Calendar...');
     CAL.syncMedToGoogleCalendar(med, patient, getLeadMinutes(), getCurrentUserEmail())
       .then(function (res) {
         UI.showToast('¡Listo! Se crearon ' + res.created + ' evento(s) con alarma en tu Google Calendar', 3600);
       })
       .catch(function (err) {
-        UI.openConfirm(
-          'No se pudo agregar a Google Calendar',
-          '<p>' + U.escapeHtml(err.message || 'Error al autorizar Calendar') + '</p>' +
-          '<div class="text-muted mt-1">¿Quieres descargar el archivo <strong>.ics</strong> para importarlo manualmente en tu calendario?</div>',
-          'Descargar .ics',
-          function () { exportMedICS(medId); }
-        );
+        UI.showToast(err.message || 'No se pudo agregar a Google Calendar', 4200);
       });
   }
 
@@ -781,45 +770,14 @@
     if (!patient) { UI.showToast('No hay persona activa'); return; }
     var activeMeds = getSaludData().medicaciones.filter(function (m) { return m.perfil_id === patient.id && !m.archivado; });
     if (!activeMeds.length) { UI.showToast('No hay tratamientos activos'); return; }
-    if (API.isDemoMode()) {
-      UI.showToast('En modo Demo descarga el archivo .ics para probar alarmas', 3400);
-      exportPatientICS();
-      return;
-    }
     UI.showToast('Agregando tratamientos a Google Calendar...');
     CAL.syncMedsListToGoogleCalendar(activeMeds, patient, getLeadMinutes(), getCurrentUserEmail())
       .then(function (res) {
         UI.showToast('¡Listo! Se agregaron ' + res.created + ' alarma(s) a tu Google Calendar', 3600);
       })
       .catch(function (err) {
-        UI.openConfirm(
-          'Error con Google Calendar',
-          '<p>' + U.escapeHtml(err.message) + '</p><div class="text-muted mt-1">¿Descargar archivo .ics en su lugar?</div>',
-          'Descargar .ics',
-          exportPatientICS
-        );
+        UI.showToast(err.message || 'No se pudo agregar a Google Calendar', 4200);
       });
-  }
-
-  function exportPatientICS() {
-    var p = getActivePatient();
-    if (!p) { UI.showToast('No hay persona activa'); return; }
-    var pending = getAllActiveDoses(p).filter(function (d) { return d.status === 'pending'; });
-    if (!pending.length) { UI.showToast('No hay dosis pendientes'); return; }
-    var safe = p.nombre.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 30);
-    CAL.downloadICS('HOGAR_Alarmas_' + safe + '_' + U.getTodayISO() + '.ics', pending, p.nombre, getLeadMinutes());
-    UI.showToast('Exportadas ' + pending.length + ' alarmas (.ics)');
-  }
-
-  function exportMedICS(medId) {
-    var p = getActivePatient();
-    var m = getSaludData().medicaciones.find(function (x) { return x.id === medId; });
-    if (!p || !m) return;
-    var pending = generateDoses(m).filter(function (d) { return d.status === 'pending'; });
-    if (!pending.length) { UI.showToast('No hay dosis pendientes'); return; }
-    var safe = m.nombre.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 30);
-    CAL.downloadICS('HOGAR_' + safe + '_' + U.getTodayISO() + '.ics', pending, p.nombre, getLeadMinutes());
-    UI.showToast('Alarmas .ics descargadas');
   }
 
   /* =========================================
@@ -966,12 +924,8 @@
       es_eventual: false
     };
 
-    API.apiCall('salud_setToma', payload).then(function () {
-      UI.showToast(status === 'taken' ? 'Dosis marcada como tomada' : status === 'skipped' ? 'Dosis omitida' : 'Dosis pendiente');
-      if (onDataChanged) onDataChanged();
-    }).catch(function (err) {
-      UI.showToast(err.message || 'No se pudo guardar la toma');
-    });
+    SYNC.mutate('salud_setToma', payload);
+    UI.showToast(status === 'taken' ? 'Dosis marcada como tomada' : status === 'skipped' ? 'Dosis omitida' : 'Dosis pendiente');
   }
 
   /* =========================================
@@ -996,11 +950,10 @@
     U.byId('btnSaludAddMedTab').addEventListener('click', function () { openMedModal(); });
     U.byId('btnSaludAddEventual').addEventListener('click', openEventualModal);
     U.byId('btnSaludAddPerfil').addEventListener('click', function () { openPerfilModal(); });
+    U.byId('btnSaludQuickAddPerfil').addEventListener('click', function () { openPerfilModal(); });
     U.byId('btnSaludAddAnt').addEventListener('click', function () { openAntModal(); });
     U.byId('btnSaludAddEst').addEventListener('click', function () { openEstModal(); });
     U.byId('btnSaludGCalAll').addEventListener('click', handleSyncAllPatientGCal);
-    U.byId('btnSaludExportIcsMeds').addEventListener('click', exportPatientICS);
-    U.byId('btnSaludExportIcsBackup').addEventListener('click', exportPatientICS);
     U.byId('btnSaludGCalBackup').addEventListener('click', handleSyncAllPatientGCal);
 
     U.byId('btnAlarmToggle').addEventListener('click', toggleAlarms);
@@ -1080,8 +1033,11 @@
       var freq = U.byId('medFreq').value === 'custom'
         ? Math.max(1, Number(U.byId('medFreqCustom').value) || 8)
         : Number(U.byId('medFreq').value);
+      var idVal = U.byId('medId').value;
+      var isNew = !idVal;
       var payload = {
-        id: U.byId('medId').value || '',
+        id: isNew ? U.uid('med') : idVal,
+        _isNew: isNew,
         perfil_id: p.id,
         nombre: U.byId('medName').value.trim(),
         dosis: U.byId('medDose').value.trim(),
@@ -1093,11 +1049,9 @@
         es_cronico: U.byId('medCronico').checked,
         notas: U.byId('medNotes').value.trim()
       };
-      API.apiCall('salud_saveMedicacion', payload).then(function () {
-        UI.closeModal('medModal');
-        UI.showToast(payload.id ? 'Medicación actualizada' : 'Medicación guardada');
-        if (onDataChanged) onDataChanged();
-      }).catch(function (err) { UI.showToast(err.message); });
+      UI.closeModal('medModal');
+      SYNC.mutate('salud_saveMedicacion', payload);
+      UI.showToast(isNew ? 'Medicación guardada' : 'Medicación actualizada');
     });
 
     U.byId('eventualForm').addEventListener('submit', function (e) {
@@ -1105,6 +1059,7 @@
       var p = getActivePatient();
       if (!p) return;
       var payload = {
+        id: U.uid('ev'),
         perfil_id: p.id,
         medicamento_nombre: U.byId('evNombre').value.trim(),
         dosis: U.byId('evDosis').value.trim(),
@@ -1113,17 +1068,19 @@
         notas: U.byId('evNotas').value.trim(),
         es_eventual: true
       };
-      API.apiCall('salud_setToma', payload).then(function () {
-        UI.closeModal('eventualModal');
-        UI.showToast('Toma eventual registrada');
-        if (onDataChanged) onDataChanged();
-      }).catch(function (err) { UI.showToast(err.message); });
+      UI.closeModal('eventualModal');
+      SYNC.mutate('salud_setToma', payload);
+      UI.showToast('Toma eventual registrada');
     });
 
     U.byId('perfilForm').addEventListener('submit', function (e) {
       e.preventDefault();
+      var idVal = U.byId('perfilId').value;
+      var isNew = !idVal;
+      var newId = isNew ? U.uid('perf') : idVal;
       var payload = {
-        id: U.byId('perfilId').value || '',
+        id: newId,
+        _isNew: isNew,
         nombre: U.byId('perfilNombre').value.trim(),
         fecha_nac: U.byId('perfilNac').value.trim(),
         peso: U.byId('perfilPeso').value.trim(),
@@ -1134,23 +1091,27 @@
         alergias: U.byId('perfilAlergias').value.trim(),
         notas: U.byId('perfilNotas').value.trim()
       };
-      API.apiCall('salud_savePerfil', payload).then(function (saved) {
-        if (!payload.id && saved && saved.id) {
-          activePatientId = saved.id;
-          U.safeSet(ACTIVE_PATIENT_KEY, activePatientId);
-        }
-        UI.closeModal('perfilModal');
-        UI.showToast(payload.id ? 'Persona actualizada' : 'Persona creada');
-        if (onDataChanged) onDataChanged();
-      }).catch(function (err) { UI.showToast(err.message); });
+      if (isNew) {
+        payload.usuario_email = '';
+        activePatientId = newId;
+        U.safeSet(ACTIVE_PATIENT_KEY, activePatientId);
+      }
+      UI.closeModal('perfilModal');
+      SYNC.mutate('salud_savePerfil', payload, { immediate: true }).catch(function (err) {
+        UI.showToast(err.message);
+      });
+      UI.showToast(isNew ? 'Persona agregada' : 'Persona actualizada');
     });
 
     U.byId('antForm').addEventListener('submit', function (e) {
       e.preventDefault();
       var p = getActivePatient();
       if (!p) return;
+      var idVal = U.byId('antId').value;
+      var isNew = !idVal;
       var payload = {
-        id: U.byId('antId').value || '',
+        id: isNew ? U.uid('ant') : idVal,
+        _isNew: isNew,
         perfil_id: p.id,
         tipo: U.byId('antTipo').value,
         titulo: U.byId('antTitulo').value.trim(),
@@ -1158,11 +1119,9 @@
         profesional: U.byId('antProf').value.trim(),
         descripcion: U.byId('antDesc').value.trim()
       };
-      API.apiCall('salud_saveAntecedente', payload).then(function () {
-        UI.closeModal('antModal');
-        UI.showToast(payload.id ? 'Antecedente actualizado' : 'Antecedente guardado');
-        if (onDataChanged) onDataChanged();
-      }).catch(function (err) { UI.showToast(err.message); });
+      UI.closeModal('antModal');
+      SYNC.mutate('salud_saveAntecedente', payload);
+      UI.showToast(isNew ? 'Antecedente guardado' : 'Antecedente actualizado');
     });
 
     U.byId('estArchivoInput').addEventListener('change', function (e) {
@@ -1189,8 +1148,12 @@
       btn.disabled = true;
       btn.textContent = pendingEstudioFile ? 'Subiendo...' : 'Guardando...';
 
+      var idVal = U.byId('estId').value;
+      var isNew = !idVal;
+      var hasFile = Boolean(pendingEstudioFile);
       var payload = {
-        id: U.byId('estId').value || '',
+        id: isNew ? U.uid('est') : idVal,
+        _isNew: isNew,
         perfil_id: p.id,
         titulo: U.byId('estTitulo').value.trim(),
         tipo: U.byId('estTipo').value,
@@ -1204,17 +1167,24 @@
         archivo: pendingEstudioFile || null
       };
 
-      API.apiCall('salud_saveEstudio', payload).then(function () {
-        pendingEstudioFile = null;
+      if (hasFile) {
+        SYNC.mutate('salud_saveEstudio', payload, { immediate: true }).then(function () {
+          pendingEstudioFile = null;
+          UI.closeModal('estModal');
+          UI.showToast(isNew ? 'Estudio guardado' : 'Estudio actualizado');
+        }).catch(function (err) {
+          UI.showToast(err.message || 'Error al guardar el estudio');
+        }).finally(function () {
+          btn.disabled = false;
+          btn.textContent = 'Guardar';
+        });
+      } else {
         UI.closeModal('estModal');
-        UI.showToast(payload.id ? 'Estudio actualizado' : 'Estudio guardado');
-        if (onDataChanged) onDataChanged();
-      }).catch(function (err) {
-        UI.showToast(err.message || 'Error al guardar el estudio');
-      }).finally(function () {
         btn.disabled = false;
         btn.textContent = 'Guardar';
-      });
+        SYNC.mutate('salud_saveEstudio', payload);
+        UI.showToast(isNew ? 'Estudio guardado' : 'Estudio actualizado');
+      }
     });
 
     // PDF y backup MediPlan
@@ -1267,10 +1237,8 @@
         setDoseStatus(target.dataset.med, target.dataset.key, target.dataset.status, target.dataset.patient);
       } else if (act === 'delete-eventual') {
         UI.openConfirm('Quitar toma eventual', '<p>¿Deseas eliminar este registro?</p>', 'Eliminar', function () {
-          API.apiCall('salud_deleteToma', { id: id }).then(function () {
-            UI.showToast('Registro eliminado');
-            if (onDataChanged) onDataChanged();
-          }).catch(function (err) { UI.showToast(err.message); });
+          SYNC.mutate('salud_deleteToma', { id: id });
+          UI.showToast('Registro eliminado');
         });
       } else if (act === 'open-day') {
         calSelectedDate = target.dataset.date;
@@ -1284,20 +1252,14 @@
         openMedModal(id);
       } else if (act === 'gcal-med') {
         handleSyncMedGCal(id);
-      } else if (act === 'ics-med') {
-        exportMedICS(id);
       } else if (act === 'archive-med') {
         var val = target.dataset.val === '1';
-        API.apiCall('salud_archiveMedicacion', { id: id, archivado: val }).then(function () {
-          UI.showToast(val ? 'Tratamiento finalizado' : 'Tratamiento reactivado');
-          if (onDataChanged) onDataChanged();
-        }).catch(function (err) { UI.showToast(err.message); });
+        SYNC.mutate('salud_archiveMedicacion', { id: id, archivado: val });
+        UI.showToast(val ? 'Tratamiento finalizado' : 'Tratamiento reactivado');
       } else if (act === 'delete-med') {
         UI.openConfirm('Eliminar medicación', '<p>¿Deseas eliminar este tratamiento?</p>', 'Eliminar', function () {
-          API.apiCall('salud_deleteMedicacion', { id: id }).then(function () {
-            UI.showToast('Medicación eliminada');
-            if (onDataChanged) onDataChanged();
-          }).catch(function (err) { UI.showToast(err.message); });
+          SYNC.mutate('salud_deleteMedicacion', { id: id });
+          UI.showToast('Medicación eliminada');
         });
       } else if (act === 'select-perfil') {
         activePatientId = id;
@@ -1313,30 +1275,26 @@
           '<p>¿Eliminar a <strong>' + U.escapeHtml(pObj ? pObj.nombre : '') + '</strong>?</p><div class="confirm-warning">Se darán de baja sus tratamientos, antecedentes y estudios.</div>',
           'Sí, eliminar',
           function () {
-            API.apiCall('salud_deletePerfil', { id: id }).then(function () {
-              if (activePatientId === id) activePatientId = '';
-              UI.showToast('Persona eliminada');
-              if (onDataChanged) onDataChanged();
-            }).catch(function (err) { UI.showToast(err.message); });
+            if (activePatientId === id) activePatientId = '';
+            SYNC.mutate('salud_deletePerfil', { id: id }, { immediate: true }).catch(function (err) {
+              UI.showToast(err.message);
+            });
+            UI.showToast('Persona eliminada');
           }
         );
       } else if (act === 'edit-ant') {
         openAntModal(id);
       } else if (act === 'delete-ant') {
         UI.openConfirm('Eliminar antecedente', '<p>¿Eliminar este antecedente?</p>', 'Eliminar', function () {
-          API.apiCall('salud_deleteAntecedente', { id: id }).then(function () {
-            UI.showToast('Antecedente eliminado');
-            if (onDataChanged) onDataChanged();
-          }).catch(function (err) { UI.showToast(err.message); });
+          SYNC.mutate('salud_deleteAntecedente', { id: id });
+          UI.showToast('Antecedente eliminado');
         });
       } else if (act === 'edit-est') {
         openEstModal(id);
       } else if (act === 'delete-est') {
         UI.openConfirm('Eliminar estudio', '<p>¿Eliminar este estudio médico y su archivo adjunto?</p>', 'Eliminar', function () {
-          API.apiCall('salud_deleteEstudio', { id: id }).then(function () {
-            UI.showToast('Estudio eliminado');
-            if (onDataChanged) onDataChanged();
-          }).catch(function (err) { UI.showToast(err.message); });
+          SYNC.mutate('salud_deleteEstudio', { id: id });
+          UI.showToast('Estudio eliminado');
         });
       } else if (act === 'view-file') {
         UI.openFilePreviewModal(target.dataset.fileId, target.dataset.fileName);

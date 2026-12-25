@@ -7,6 +7,7 @@
 
   var U = window.HogarUtils;
   var API = window.HogarAPI;
+  var SYNC = window.HogarSync;
   var UI = window.HogarUI;
 
   var getState = null;
@@ -262,9 +263,12 @@
     U.byId('activoForm').addEventListener('submit', function (e) {
       e.preventDefault();
       var btn = U.byId('btnSaveActivo');
-      btn.disabled = true;
+      var idVal = U.byId('actId').value;
+      var isNew = !idVal;
+      var hasFile = Boolean(pendingActivoPerfilFile);
       var payload = {
-        id: U.byId('actId').value || '',
+        id: isNew ? U.uid('act') : idVal,
+        _isNew: isNew,
         tipo: U.byId('actTipo').value,
         nombre: U.byId('actNombre').value.trim(),
         marca_modelo: U.byId('actMarca').value.trim(),
@@ -278,13 +282,19 @@
         fotos_json: U.byId('actFotosJson').value,
         foto_perfil: pendingActivoPerfilFile || null
       };
-      API.apiCall('manto_saveActivo', payload).then(function () {
-        pendingActivoPerfilFile = null;
+      if (hasFile) {
+        btn.disabled = true;
+        SYNC.mutate('manto_saveActivo', payload, { immediate: true }).then(function () {
+          pendingActivoPerfilFile = null;
+          UI.closeModal('activoModal');
+          UI.showToast(isNew ? 'Vehículo / equipo guardado' : 'Actualizado');
+        }).catch(function (err) { UI.showToast(err.message); })
+          .finally(function () { btn.disabled = false; });
+      } else {
         UI.closeModal('activoModal');
-        UI.showToast(payload.id ? 'Actualizado' : 'Vehículo / equipo guardado');
-        if (onDataChanged) onDataChanged();
-      }).catch(function (err) { UI.showToast(err.message); })
-        .finally(function () { btn.disabled = false; });
+        SYNC.mutate('manto_saveActivo', payload);
+        UI.showToast(isNew ? 'Vehículo / equipo guardado' : 'Actualizado');
+      }
     });
 
     U.byId('galFileInput').addEventListener('change', function (e) {
@@ -301,19 +311,19 @@
       if (!pendingGalleryFile) { UI.showToast('Selecciona una foto primero.'); return; }
       var btn = U.byId('btnUploadGalFoto');
       btn.disabled = true; btn.textContent = 'Subiendo...';
-      API.apiCall('manto_addActivoFoto', {
+      SYNC.mutate('manto_addActivoFoto', {
         activo_id: galleryActivoId,
         fecha: U.byId('galFecha').value || U.getTodayISO(),
         descripcion: U.byId('galDesc').value.trim(),
         como_perfil: U.byId('galComoPerfil').checked,
         archivo: pendingGalleryFile
-      }).then(function () {
+      }, { immediate: true, skipLocal: true }).then(function () {
         pendingGalleryFile = null;
         U.byId('galleryUploadForm').reset();
         U.byId('galFecha').value = U.getTodayISO();
         U.byId('galFileHint').textContent = 'Foto subida a Drive.';
         UI.showToast('Foto agregada al registro');
-        if (onDataChanged) onDataChanged().then(renderGallery);
+        renderGallery();
       }).catch(function (err) { UI.showToast(err.message); })
         .finally(function () { btn.disabled = false; btn.textContent = 'Subir foto'; });
     });
@@ -329,7 +339,10 @@
 
     U.byId('mantoForm').addEventListener('submit', function (e) {
       e.preventDefault();
+      var hasFile = Boolean(pendingMantoFile);
       var payload = {
+        id: U.uid('mnt'),
+        _isNew: true,
         activo_id: U.byId('mntActivoId').value,
         titulo: U.byId('mntTitulo').value.trim(),
         fecha: U.byId('mntFecha').value,
@@ -341,12 +354,17 @@
         notas: U.byId('mntNotas').value.trim(),
         archivo: pendingMantoFile || null
       };
-      API.apiCall('manto_saveMantenimiento', payload).then(function () {
-        pendingMantoFile = null;
+      if (hasFile) {
+        SYNC.mutate('manto_saveMantenimiento', payload, { immediate: true }).then(function () {
+          pendingMantoFile = null;
+          UI.closeModal('mantoModal');
+          UI.showToast('Mantenimiento registrado');
+        }).catch(function (err) { UI.showToast(err.message); });
+      } else {
         UI.closeModal('mantoModal');
+        SYNC.mutate('manto_saveMantenimiento', payload);
         UI.showToast('Mantenimiento registrado');
-        if (onDataChanged) onDataChanged();
-      }).catch(function (err) { UI.showToast(err.message); });
+      }
     });
 
     document.body.addEventListener('click', function (e) {
@@ -360,30 +378,25 @@
       else if (act === 'add-manto') openMantoModal(id);
       else if (act === 'view-file') UI.openFilePreviewModal(target.dataset.fileId, target.dataset.fileName);
       else if (act === 'set-perfil-foto') {
-        API.apiCall('manto_setActivoFotoPerfil', { activo_id: galleryActivoId, file_id: target.dataset.fileId }).then(function () {
-          UI.showToast('Foto de perfil actualizada');
-          if (onDataChanged) onDataChanged().then(renderGallery);
-        }).catch(function (err) { UI.showToast(err.message); });
+        SYNC.mutate('manto_setActivoFotoPerfil', { activo_id: galleryActivoId, file_id: target.dataset.fileId });
+        renderGallery();
+        UI.showToast('Foto de perfil actualizada');
       } else if (act === 'delete-foto') {
         UI.openConfirm('Eliminar foto', '<p>¿Eliminar esta foto del registro y de Drive?</p>', 'Eliminar', function () {
-          API.apiCall('manto_deleteActivoFoto', { activo_id: galleryActivoId, file_id: target.dataset.fileId }).then(function () {
+          SYNC.mutate('manto_deleteActivoFoto', { activo_id: galleryActivoId, file_id: target.dataset.fileId }, { immediate: true, skipLocal: true }).then(function () {
             UI.showToast('Foto eliminada');
-            if (onDataChanged) onDataChanged().then(renderGallery);
+            renderGallery();
           }).catch(function (err) { UI.showToast(err.message); });
         });
       } else if (act === 'delete-activo') {
         UI.openConfirm('Eliminar vehículo / equipo', '<p>¿Eliminar este registro junto con su galería y servicios?</p>', 'Eliminar', function () {
-          API.apiCall('manto_deleteActivo', { id: id }).then(function () {
-            UI.showToast('Eliminado');
-            if (onDataChanged) onDataChanged();
-          }).catch(function (err) { UI.showToast(err.message); });
+          SYNC.mutate('manto_deleteActivo', { id: id });
+          UI.showToast('Eliminado');
         });
       } else if (act === 'delete-manto') {
         UI.openConfirm('Quitar mantenimiento', '<p>¿Eliminar este registro de mantenimiento?</p>', 'Eliminar', function () {
-          API.apiCall('manto_deleteMantenimiento', { id: id }).then(function () {
-            UI.showToast('Registro eliminado');
-            if (onDataChanged) onDataChanged();
-          }).catch(function (err) { UI.showToast(err.message); });
+          SYNC.mutate('manto_deleteMantenimiento', { id: id });
+          UI.showToast('Registro eliminado');
         });
       }
     });

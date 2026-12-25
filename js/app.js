@@ -27,9 +27,11 @@
   function updateSyncPill(status, label) {
     var el = U.byId('syncIndicator');
     if (!el) return;
-    el.classList.remove('demo', 'offline');
+    el.classList.remove('demo', 'offline', 'pending', 'syncing');
     if (status === 'demo') el.classList.add('demo');
     if (status === 'offline') el.classList.add('offline');
+    if (status === 'pending') el.classList.add('pending');
+    if (status === 'syncing') el.classList.add('syncing');
     el.textContent = label;
   }
 
@@ -242,31 +244,18 @@
     var btn = U.byId('btnSync');
     if (btn) btn.classList.add('spinning');
 
-    return API.apiCall('bootstrap', {}).then(function (data) {
-      appState = data;
-      saveCache(data);
-      updateSyncPill(API.isDemoMode() ? 'demo' : 'ok', API.isDemoMode() ? '● Modo Demo local' : '● Sincronizado ' + U.getNowHHMM());
-      showAppShell();
-      if (showFeedback) UI.showToast('Datos actualizados');
-    }).catch(function (err) {
-      if (err.code === 'TOKEN_EXPIRED' || err.code === 'TOKEN_MISSING' || err.code === 'UNAUTHORIZED') {
-        API.clearSession();
-        showAuthScreen(err.message);
-        return;
-      }
-      if (!appState) {
-        var cached = loadCache();
-        if (cached) {
-          appState = cached;
-          updateSyncPill('offline', '● Sin conexión (caché)');
+    var p = window.HogarSync
+      ? window.HogarSync.flushNow(true)
+      : API.apiCall('bootstrap', {}).then(function (data) {
+          appState = data;
+          saveCache(data);
+          updateSyncPill('ok', '● Sincronizado ' + U.getNowHHMM());
           showAppShell();
-          return;
-        }
-        showAuthScreen(err.message || 'No se pudo conectar con el servidor.');
-      } else {
-        updateSyncPill('offline', '● Sin conexión');
-        UI.showToast(err.message || 'No se pudo sincronizar');
-      }
+        });
+
+    return p.then(function () {
+      if (appState) showAppShell();
+      if (showFeedback) UI.showToast('Datos sincronizados');
     }).finally(function () {
       isSyncing = false;
       if (btn) btn.classList.remove('spinning');
@@ -329,6 +318,9 @@
 
     U.byId('btnThemeToggle').addEventListener('click', UI.toggleTheme);
     U.byId('btnSync').addEventListener('click', function () { syncFromServer(true); });
+    U.byId('syncIndicator').addEventListener('click', function () {
+      if (window.HogarSync && window.HogarSync.getPendingCount() > 0) syncFromServer(true);
+    });
 
     U.byId('btnNotifBell').addEventListener('click', function () {
       UI.renderNotificationsList((appState && appState.notificaciones) || []);
@@ -336,10 +328,8 @@
     });
 
     U.byId('btnMarkAllNotifsRead').addEventListener('click', function () {
-      API.apiCall('notificaciones_markRead', {}).then(function () {
-        UI.showToast('Novedades marcadas como leídas');
-        syncFromServer(false);
-      }).catch(function (err) { UI.showToast(err.message); });
+      window.HogarSync.mutate('notificaciones_markRead', {});
+      UI.showToast('Novedades marcadas como leídas');
     });
 
     // Accesos rápidos de la pantalla Hoy
@@ -421,6 +411,29 @@
   function init() {
     UI.applyTheme(UI.getTheme());
     registerServiceWorker();
+
+    window.HogarSync.init({
+      getState: getState,
+      setState: function (nextState) { appState = nextState; },
+      onLocalUpdate: function () {
+        if (appState) {
+          applyModulePermissions();
+          renderAll();
+        }
+      },
+      onStatusChange: function (mode, label) {
+        updateSyncPill(mode, label);
+      },
+      onAuthError: function (msg) {
+        if (!appState) {
+          API.clearSession();
+          showAuthScreen(msg);
+        } else {
+          updateSyncPill('offline', '● Sesión expirada');
+          UI.showToast(msg || 'Vuelve a iniciar sesión para sincronizar.');
+        }
+      }
+    });
 
     var commonOpts = {
       getState: getState,

@@ -1,16 +1,16 @@
 /**
- * HOGAR — Módulo Agenda: Tareas entre usuarios y Eventos (js/modules/agenda.js)
+ * HOGAR — Módulo Agenda: Tareas entre usuarios y Eventos (js/modules/agenda.js v2.1)
+ * Local-First (0 ms) y sin botones .ics.
  */
 (function () {
   'use strict';
 
   var U = window.HogarUtils;
-  var API = window.HogarAPI;
+  var SYNC = window.HogarSync;
   var UI = window.HogarUI;
   var CAL = window.HogarCalendar;
 
   var getState = null;
-  var onDataChanged = null;
   var activeSubtab = 'tareas';
   var tareaFilter = 'pendientes';
 
@@ -153,7 +153,6 @@
           (ev.notas ? '<p style="font-size:0.86rem;margin-bottom:0.7rem">' + U.escapeHtml(ev.notas) + '</p>' : '') +
           '<div class="flex-wrap-gap">' +
             '<button type="button" class="btn btn-sm btn-teal" data-agenda-action="gcal-evento" data-id="' + U.escapeHtml(ev.id) + '">📅 Google Calendar</button>' +
-            '<button type="button" class="btn btn-sm btn-outline" data-agenda-action="ics-evento" data-id="' + U.escapeHtml(ev.id) + '">.ics</button>' +
             '<button type="button" class="btn btn-sm btn-outline" data-agenda-action="edit-evento" data-id="' + U.escapeHtml(ev.id) + '">Editar</button>' +
             '<button type="button" class="btn btn-sm btn-danger-soft" data-agenda-action="delete-evento" data-id="' + U.escapeHtml(ev.id) + '">Eliminar</button>' +
           '</div>' +
@@ -226,26 +225,30 @@
 
     U.byId('tareaForm').addEventListener('submit', function (e) {
       e.preventDefault();
+      var idVal = U.byId('tarId').value;
+      var isNew = !idVal;
       var payload = {
-        id: U.byId('tarId').value || '',
+        id: isNew ? U.uid('tar') : idVal,
+        _isNew: isNew,
         titulo: U.byId('tarTitulo').value.trim(),
         asignado_a: U.byId('tarAsignado').value,
         fecha_limite: U.byId('tarFecha').value,
         prioridad: U.byId('tarPrioridad').value,
         descripcion: U.byId('tarDesc').value.trim()
       };
-      API.apiCall('tareas_save', payload).then(function () {
-        UI.closeModal('tareaModal');
-        UI.showToast(payload.id ? 'Tarea actualizada' : 'Tarea creada');
-        if (onDataChanged) onDataChanged();
-      }).catch(function (err) { UI.showToast(err.message); });
+      UI.closeModal('tareaModal');
+      SYNC.mutate('tareas_save', payload);
+      UI.showToast(isNew ? 'Tarea creada' : 'Tarea actualizada');
     });
 
     U.byId('eventoForm').addEventListener('submit', function (e) {
       e.preventDefault();
+      var idVal = U.byId('evtId').value;
+      var isNew = !idVal;
       var fi = U.byId('evtFechaInicio').value;
       var payload = {
-        id: U.byId('evtId').value || '',
+        id: isNew ? U.uid('evt') : idVal,
+        _isNew: isNew,
         titulo: U.byId('evtTitulo').value.trim(),
         fecha_inicio: fi,
         fecha_fin: fi,
@@ -255,11 +258,9 @@
         participantes: U.byId('evtParticipantes').value.trim(),
         notas: U.byId('evtNotas').value.trim()
       };
-      API.apiCall('eventos_save', payload).then(function () {
-        UI.closeModal('eventoModal');
-        UI.showToast(payload.id ? 'Evento actualizado' : 'Evento agendado');
-        if (onDataChanged) onDataChanged();
-      }).catch(function (err) { UI.showToast(err.message); });
+      UI.closeModal('eventoModal');
+      SYNC.mutate('eventos_save', payload);
+      UI.showToast(isNew ? 'Evento agendado' : 'Evento actualizado');
     });
 
     document.body.addEventListener('click', function (e) {
@@ -269,49 +270,30 @@
       var id = target.dataset.id;
 
       if (act === 'toggle-tarea') {
-        API.apiCall('tareas_setEstado', { id: id, estado: target.dataset.state }).then(function () {
-          UI.showToast(target.dataset.state === 'hecha' ? '¡Tarea completada!' : 'Tarea reabierta');
-          if (onDataChanged) onDataChanged();
-        }).catch(function (err) { UI.showToast(err.message); });
+        SYNC.mutate('tareas_setEstado', { id: id, estado: target.dataset.state });
+        UI.showToast(target.dataset.state === 'hecha' ? '¡Tarea completada!' : 'Tarea reabierta');
       } else if (act === 'edit-tarea') {
         openTareaModal(id);
       } else if (act === 'delete-tarea') {
         UI.openConfirm('Eliminar tarea', '<p>¿Eliminar esta tarea?</p>', 'Eliminar', function () {
-          API.apiCall('tareas_delete', { id: id }).then(function () {
-            UI.showToast('Tarea eliminada');
-            if (onDataChanged) onDataChanged();
-          }).catch(function (err) { UI.showToast(err.message); });
+          SYNC.mutate('tareas_delete', { id: id });
+          UI.showToast('Tarea eliminada');
         });
       } else if (act === 'gcal-evento') {
         var ev = getAgendaData().eventos.find(function (x) { return x.id === id; });
         if (!ev) return;
-        if (API.isDemoMode()) {
-          CAL.downloadEventICS(ev);
-          UI.showToast('Descargado .ics (en modo real se agrega directo a Calendar)');
-          return;
-        }
         UI.showToast('Agregando a Google Calendar...');
         CAL.syncEventToGoogleCalendar(ev, getUserEmail()).then(function () {
           UI.showToast('¡Evento agregado a tu Google Calendar!');
         }).catch(function (err) {
-          UI.openConfirm('Error con Calendar', '<p>' + U.escapeHtml(err.message) + '</p><div class="text-muted mt-1">¿Descargar archivo .ics?</div>', 'Descargar .ics', function () {
-            CAL.downloadEventICS(ev);
-          });
+          UI.showToast(err.message || 'No se pudo agregar a Google Calendar', 3800);
         });
-      } else if (act === 'ics-evento') {
-        var evIcs = getAgendaData().eventos.find(function (x) { return x.id === id; });
-        if (evIcs) {
-          CAL.downloadEventICS(evIcs);
-          UI.showToast('Evento descargado (.ics)');
-        }
       } else if (act === 'edit-evento') {
         openEventoModal(id);
       } else if (act === 'delete-evento') {
         UI.openConfirm('Eliminar evento', '<p>¿Eliminar este evento?</p>', 'Eliminar', function () {
-          API.apiCall('eventos_delete', { id: id }).then(function () {
-            UI.showToast('Evento eliminado');
-            if (onDataChanged) onDataChanged();
-          }).catch(function (err) { UI.showToast(err.message); });
+          SYNC.mutate('eventos_delete', { id: id });
+          UI.showToast('Evento eliminado');
         });
       }
     });
@@ -319,7 +301,6 @@
 
   function init(opts) {
     getState = opts.getState;
-    onDataChanged = opts.onDataChanged;
     bindEvents();
   }
 

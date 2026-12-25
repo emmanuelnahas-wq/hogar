@@ -22,8 +22,7 @@
   <section id="authScreen" class="auth-screen">
     <div class="auth-card">
       <div class="auth-logo"><img src="./icons/icon-192.png" alt="HOGAR" /></div>
-      <h1 class="auth-title">HOGAR</h1>
-      <p class="auth-subtitle">Salud, agenda, listas, comidas, vehículos y gastos de tu familia en un solo lugar.</p>
+      <h1 class="auth-title" style="margin-bottom:0.85rem">HOGAR</h1>
 
       <div id="authConfigStatus" class="auth-status-pill">● Verificando conexión...</div>
       <div id="authErrorBox" class="auth-error hidden"></div>
@@ -32,11 +31,7 @@
 
       <button type="button" class="btn btn-outline btn-block hidden" id="btnOpenConnectModal">⚙️ Configurar conexión (URL / Client ID)</button>
 
-      <div class="auth-features">
-        <div>❤️ Salud<br><span class="text-muted">Personas</span></div>
-        <div>📅 Agenda<br><span class="text-muted">&amp; Listas</span></div>
-        <div>🍽️ Comidas<br><span class="text-muted">🚗 &amp; Gastos</span></div>
-      </div>
+      <div class="auth-footer">Desarrollado por Ing. NOA Ingeniería y Servicios SAS</div>
     </div>
   </section>
 
@@ -150,6 +145,7 @@
           <div class="patient-selector-wrap">
             <select id="saludPatientSelect" class="patient-selector" aria-label="Seleccionar persona"></select>
           </div>
+          <button type="button" class="btn btn-sm btn-primary" id="btnSaludQuickAddPerfil" style="flex-shrink:0">+ Persona</button>
         </div>
 
         <div id="saludPatientBanner" class="hero-banner"></div>
@@ -210,7 +206,6 @@
             <h3 class="card-title">Tratamientos Activos</h3>
             <div class="flex-wrap-gap">
               <button type="button" class="btn btn-sm btn-teal" id="btnSaludGCalAll">📅 Todo a Calendar</button>
-              <button type="button" class="btn btn-sm btn-outline" id="btnSaludExportIcsMeds">.ics</button>
               <button type="button" class="btn btn-sm btn-primary" id="btnSaludAddMedTab">+ Medicación</button>
             </div>
           </div>
@@ -280,10 +275,7 @@
                 <button type="button" class="btn btn-outline btn-block" id="btnSaludTestAlarm">Probar sonido</button>
               </div>
             </div>
-            <div class="cards-grid">
-              <button type="button" class="btn btn-teal btn-block" id="btnSaludGCalBackup">📅 Agregar todo a Google Calendar</button>
-              <button type="button" class="btn btn-outline btn-block" id="btnSaludExportIcsBackup">Descargar alarmas (.ics)</button>
-            </div>
+            <button type="button" class="btn btn-teal btn-block" id="btnSaludGCalBackup">📅 Agregar todo a Google Calendar</button>
             <button type="button" class="btn btn-primary btn-block mt-1" id="btnToggleAlarmFromSettings">Activar alertas en la app</button>
           </div>
 
@@ -335,7 +327,13 @@
         </div>
 
         <div class="card">
-          <div class="card-header"><div class="card-title" id="listasActiveTitle">Lista</div></div>
+          <div class="card-header" style="margin-bottom:0.55rem">
+            <div>
+              <div class="card-title" id="listasActiveTitle">Lista</div>
+              <div class="text-muted" id="listasShareInfo" style="font-size:0.78rem"></div>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline" id="btnListaEdit">⚙️ Lista</button>
+          </div>
           <form id="listaQuickForm" class="list-quick-add">
             <input type="text" id="listaQuickText" class="form-control" placeholder="Agregar ítem y pulsar Enter..." required />
             <input type="text" id="listaQuickQty" class="form-control qty-input" placeholder="Cant." />
@@ -545,6 +543,7 @@
       <div class="modal-header"><h3 class="modal-title" id="perfilModalTitle">Nueva Persona</h3><button type="button" class="icon-btn" data-close-modal="perfilModal">&times;</button></div>
       <form id="perfilForm">
         <input type="hidden" id="perfilId" />
+        <p class="text-muted" style="margin-bottom:0.75rem;font-size:0.82rem">Puedes cargar integrantes de la familia aunque no tengan cuenta Gmail ni acceso a la app (por ejemplo, hijos o abuelos).</p>
         <div class="form-grid">
           <div class="form-group full"><label for="perfilNombre">Nombre completo *</label><input type="text" id="perfilNombre" class="form-control" required /></div>
           <div class="form-group"><label for="perfilNac">Fecha de nacimiento</label><input type="date" id="perfilNac" class="form-control" /></div>
@@ -641,14 +640,30 @@
   </div>
 
   <div class="modal-backdrop" id="listaModal" role="dialog" aria-modal="true">
-    <div class="modal-box modal-sm">
-      <div class="modal-header"><h3 class="modal-title">Nueva Lista</h3><button type="button" class="icon-btn" data-close-modal="listaModal">&times;</button></div>
+    <div class="modal-box">
+      <div class="modal-header"><h3 class="modal-title" id="listaModalTitle">Nueva Lista</h3><button type="button" class="icon-btn" data-close-modal="listaModal">&times;</button></div>
       <form id="listaForm">
+        <input type="hidden" id="listaId" />
         <div class="form-grid">
           <div class="form-group"><label for="listaIcono">Ícono</label><input type="text" id="listaIcono" class="form-control" value="🛒" maxlength="4" /></div>
-          <div class="form-group"><label for="listaNombre">Nombre *</label><input type="text" id="listaNombre" class="form-control" required placeholder="Ej: Verdulería" /></div>
+          <div class="form-group"><label for="listaNombre">Nombre *</label><input type="text" id="listaNombre" class="form-control" required placeholder="Ej: Verdulería, Farmacia" /></div>
+          <div class="form-group full">
+            <label for="listaShareMode">Visibilidad / Compartir con</label>
+            <select id="listaShareMode" class="form-control">
+              <option value="todos">Toda la familia</option>
+              <option value="privada">Solo mía (privada)</option>
+              <option value="especificos">Elegir usuarios específicos</option>
+            </select>
+          </div>
+          <div class="form-group full hidden" id="listaShareUsersWrap">
+            <label>Compartir con:</label>
+            <div id="listaShareUsersList" class="checkbox-grid"></div>
+          </div>
         </div>
-        <div class="modal-footer"><button type="button" class="btn btn-outline" data-close-modal="listaModal">Cancelar</button><button type="submit" class="btn btn-primary">Crear</button></div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-danger-soft hidden" id="btnListaDelete">Eliminar</button>
+          <button type="submit" class="btn btn-primary" style="grid-column:span 1">Guardar</button>
+        </div>
       </form>
     </div>
   </div>
@@ -850,6 +865,7 @@
   <script src="./js/config.js"></script>
   <script src="./js/storage.js"></script>
   <script src="./js/api.js"></script>
+  <script src="./js/sync.js"></script>
   <script src="./js/calendarSync.js"></script>
   <script src="./js/ui.js"></script>
   <script src="./js/modules/salud.js"></script>

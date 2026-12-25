@@ -6,6 +6,7 @@
 
   var U = window.HogarUtils;
   var API = window.HogarAPI;
+  var SYNC = window.HogarSync;
   var UI = window.HogarUI;
 
   var MODULE_LABELS = {
@@ -62,13 +63,11 @@
       '</div>';
 
     U.byId('btnSaveMyPrefs').addEventListener('click', function () {
-      API.apiCall('config_updatePrefs', {
+      SYNC.mutate('config_updatePrefs', {
         notif_email: U.byId('prefNotifEmail').checked,
         notif_push: U.byId('prefNotifPush').checked
-      }).then(function () {
-        UI.showToast('Preferencias guardadas');
-        if (onDataChanged) onDataChanged();
-      }).catch(function (err) { UI.showToast(err.message); });
+      });
+      UI.showToast('Preferencias guardadas');
     });
 
     U.byId('btnEnableDeviceNotif').addEventListener('click', function () {
@@ -206,10 +205,9 @@
         activo: U.byId('usrActivo').checked
       };
 
-      API.apiCall('usuarios_save', payload).then(function () {
+      SYNC.mutate('usuarios_save', payload, { immediate: true }).then(function () {
         UI.closeModal('usuarioModal');
         UI.showToast('Usuario guardado');
-        if (onDataChanged) onDataChanged();
       }).catch(function (err) { UI.showToast(err.message); });
     });
 
@@ -228,9 +226,8 @@
         openUsuarioModal(em);
       } else if (act === 'delete') {
         UI.openConfirm('Desactivar usuario', '<p>¿Desactivar el acceso de <strong>' + U.escapeHtml(em) + '</strong>?</p>', 'Desactivar', function () {
-          API.apiCall('usuarios_delete', { email: em }).then(function () {
+          SYNC.mutate('usuarios_delete', { email: em }, { immediate: true }).then(function () {
             UI.showToast('Usuario desactivado');
-            if (onDataChanged) onDataChanged();
           }).catch(function (err) { UI.showToast(err.message); });
         });
       }

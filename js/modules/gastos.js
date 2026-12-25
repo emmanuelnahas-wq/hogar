@@ -5,7 +5,7 @@
   'use strict';
 
   var U = window.HogarUtils;
-  var API = window.HogarAPI;
+  var SYNC = window.HogarSync;
   var UI = window.HogarUI;
 
   var getState = null;
@@ -196,8 +196,12 @@
 
     U.byId('gastoForm').addEventListener('submit', function (e) {
       e.preventDefault();
+      var idVal = U.byId('gasId').value;
+      var isNew = !idVal;
+      var hasFile = Boolean(pendingGastoFile);
       var payload = {
-        id: U.byId('gasId').value || '',
+        id: isNew ? U.uid('gas') : idVal,
+        _isNew: isNew,
         tipo: U.byId('gasTipo').value,
         concepto: U.byId('gasConcepto').value.trim(),
         categoria: U.byId('gasCategoria').value,
@@ -209,12 +213,17 @@
         notas: U.byId('gasNotas').value.trim(),
         archivo: pendingGastoFile || null
       };
-      API.apiCall('gastos_save', payload).then(function () {
-        pendingGastoFile = null;
+      if (hasFile) {
+        SYNC.mutate('gastos_save', payload, { immediate: true }).then(function () {
+          pendingGastoFile = null;
+          UI.closeModal('gastoModal');
+          UI.showToast(isNew ? 'Gasto guardado' : 'Actualizado');
+        }).catch(function (err) { UI.showToast(err.message); });
+      } else {
         UI.closeModal('gastoModal');
-        UI.showToast(payload.id ? 'Actualizado' : 'Gasto guardado');
-        if (onDataChanged) onDataChanged();
-      }).catch(function (err) { UI.showToast(err.message); });
+        SYNC.mutate('gastos_save', payload);
+        UI.showToast(isNew ? 'Gasto guardado' : 'Actualizado');
+      }
     });
 
     document.body.addEventListener('click', function (e) {
@@ -224,33 +233,28 @@
       var id = target.dataset.id;
 
       if (act === 'toggle') {
-        API.apiCall('gastos_toggleEstado', { id: id, estado: target.dataset.state }).then(function () {
-          UI.showToast(target.dataset.state === 'pagado' ? 'Marcado como pagado' : 'Marcado como pendiente');
-          if (onDataChanged) onDataChanged();
-        }).catch(function (err) { UI.showToast(err.message); });
+        SYNC.mutate('gastos_toggleEstado', { id: id, estado: target.dataset.state });
+        UI.showToast(target.dataset.state === 'pagado' ? 'Marcado como pagado' : 'Marcado como pendiente');
       } else if (act === 'repeat-next') {
         var g = getGastos().find(function (x) { return x.id === id; });
         if (!g) return;
         var base = U.fromISO(g.fecha_vencimiento || U.getTodayISO());
         base.setMonth(base.getMonth() + 1);
-        API.apiCall('gastos_save', {
+        SYNC.mutate('gastos_save', {
+          id: U.uid('gas'), _isNew: true,
           tipo: 'Vencimiento', concepto: g.concepto, categoria: g.categoria,
           monto: g.monto, moneda: g.moneda, fecha_vencimiento: U.toISO(base),
           estado: 'pendiente', recurrente: true, notas: g.notas
-        }).then(function () {
-          UI.showToast('Duplicado para el mes siguiente');
-          if (onDataChanged) onDataChanged();
-        }).catch(function (err) { UI.showToast(err.message); });
+        });
+        UI.showToast('Duplicado para el mes siguiente');
       } else if (act === 'view-file') {
         UI.openFilePreviewModal(target.dataset.fileId, target.dataset.fileName);
       } else if (act === 'edit') {
         openGastoModal(id);
       } else if (act === 'delete') {
         UI.openConfirm('Eliminar registro', '<p>¿Eliminar este gasto/pago?</p>', 'Eliminar', function () {
-          API.apiCall('gastos_delete', { id: id }).then(function () {
-            UI.showToast('Eliminado');
-            if (onDataChanged) onDataChanged();
-          }).catch(function (err) { UI.showToast(err.message); });
+          SYNC.mutate('gastos_delete', { id: id });
+          UI.showToast('Eliminado');
         });
       }
     });
