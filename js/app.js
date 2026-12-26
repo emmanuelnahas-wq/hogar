@@ -16,6 +16,25 @@
   var hoyCalOpen = false;
   var hoyCalSelectedDate = U.getTodayISO();
   var hoyCalMonthDate = U.getTodayISO().slice(0, 7) + '-01';
+  var backGuardInstalled = false;
+  var allowExitBack = false;
+
+  function installBackGuard() {
+    if (backGuardInstalled || !window.history || !window.history.pushState) return;
+    backGuardInstalled = true;
+    try {
+      history.replaceState({ hogarRoot: true }, '');
+      history.pushState({ hogarGuard: true }, '');
+    } catch (e) {}
+  }
+
+  function updateUndoButton(canUndo, label) {
+    var btn = U.byId('btnUndo');
+    if (!btn) return;
+    btn.disabled = !canUndo;
+    btn.classList.toggle('undo-ready', Boolean(canUndo));
+    btn.title = canUndo ? ('Deshacer: ' + (label || 'último cambio')) : 'Nada para deshacer';
+  }
 
   function getState() {
     return appState;
@@ -79,6 +98,7 @@
     U.byId('authScreen').classList.add('hidden');
     U.byId('appShell').classList.remove('hidden');
     document.body.classList.add('app-active');
+    installBackGuard();
     applyModulePermissions();
     renderAll();
   }
@@ -278,7 +298,8 @@
               '</div>' +
             '</div>' +
             '<div class="dose-actions">' +
-              '<button type="button" class="btn btn-sm btn-success-soft" data-salud-action="dose-status" data-patient="' + U.escapeHtml(d.patientId) + '" data-med="' + U.escapeHtml(d.medId) + '" data-key="' + U.escapeHtml(d.key) + '" data-status="taken">Tomada</button>' +
+              '<button type="button" class="btn btn-xs btn-success-soft" data-salud-action="dose-status" data-patient="' + U.escapeHtml(d.patientId) + '" data-med="' + U.escapeHtml(d.medId) + '" data-key="' + U.escapeHtml(d.key) + '" data-status="taken">Tomada</button>' +
+              '<button type="button" class="btn btn-xs btn-danger-soft" data-salud-action="dose-status" data-patient="' + U.escapeHtml(d.patientId) + '" data-med="' + U.escapeHtml(d.medId) + '" data-key="' + U.escapeHtml(d.key) + '" data-status="skipped">Omitir</button>' +
             '</div>' +
           '</div>'
         );
@@ -415,6 +436,7 @@
   }
 
   function logout() {
+    if (window.HogarSync && window.HogarSync.clearUndo) window.HogarSync.clearUndo();
     API.logoutSession();
     U.safeRemove(U.CACHE_KEY);
     appState = null;
@@ -435,9 +457,49 @@
       btn.addEventListener('click', function () { switchHogarSubtab(btn.dataset.hogarTab); });
     });
 
+    function openSettingsModal() {
+      if (window.UsuariosModule) window.UsuariosModule.render();
+      UI.openModal('settingsModal');
+    }
+    U.byId('btnOpenSettings').addEventListener('click', openSettingsModal);
+    U.byId('btnOpenSettingsTitle').addEventListener('click', openSettingsModal);
+    U.byId('btnUndo').addEventListener('click', function () {
+      if (!window.HogarSync || !window.HogarSync.canUndo()) return;
+      var res = window.HogarSync.undo();
+      if (res && res.ok) UI.showToast('Deshecho: ' + (res.label || 'último cambio'));
+    });
     U.byId('btnThemeToggle').addEventListener('click', UI.toggleTheme);
     U.byId('btnSync').addEventListener('click', function () { syncFromServer(true); });
     U.byId('headerSyncText').addEventListener('click', function () { syncFromServer(true); });
+
+    // Guard del botón Atrás del celular
+    window.addEventListener('popstate', function () {
+      var shell = U.byId('appShell');
+      if (allowExitBack || !shell || shell.classList.contains('hidden')) return;
+      var confirmModal = U.byId('confirmModal');
+      if (confirmModal && confirmModal.classList.contains('open')) {
+        UI.closeConfirm();
+        try { history.pushState({ hogarGuard: true }, ''); } catch (e) {}
+        return;
+      }
+      var openModals = document.querySelectorAll('.modal-backdrop.open');
+      if (openModals.length > 0) {
+        UI.closeModal(openModals[openModals.length - 1].id);
+        try { history.pushState({ hogarGuard: true }, ''); } catch (e) {}
+        return;
+      }
+      try { history.pushState({ hogarGuard: true }, ''); } catch (e) {}
+      UI.openConfirm(
+        'Salir de HOGAR',
+        '<p>¿Deseas salir de la aplicación?</p>',
+        'Salir',
+        function () {
+          allowExitBack = true;
+          history.go(-2);
+          setTimeout(function () { allowExitBack = false; }, 1000);
+        }
+      );
+    });
 
     // Calendario desplegable de la pantalla Hoy
     U.byId('btnHoyDateToggle').addEventListener('click', function () {
@@ -569,6 +631,7 @@
       onStatusChange: function (mode, label) {
         updateSyncPill(mode, label);
       },
+      onUndoChange: updateUndoButton,
       onAuthError: function (msg) {
         if (!appState) {
           API.clearSession();

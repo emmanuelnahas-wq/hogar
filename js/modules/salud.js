@@ -188,13 +188,13 @@
 
     var actions = '';
     if (d.status !== 'taken') {
-      actions += '<button type="button" class="btn btn-sm btn-success-soft" data-salud-action="dose-status" data-med="' + U.escapeHtml(d.medId) + '" data-key="' + U.escapeHtml(d.key) + '" data-status="taken">Tomada</button>';
+      actions += '<button type="button" class="btn btn-xs btn-success-soft" data-salud-action="dose-status" data-med="' + U.escapeHtml(d.medId) + '" data-key="' + U.escapeHtml(d.key) + '" data-status="taken">Tomada</button>';
     }
     if (d.status !== 'skipped') {
-      actions += '<button type="button" class="btn btn-sm btn-danger-soft" data-salud-action="dose-status" data-med="' + U.escapeHtml(d.medId) + '" data-key="' + U.escapeHtml(d.key) + '" data-status="skipped">Omitir</button>';
+      actions += '<button type="button" class="btn btn-xs btn-danger-soft" data-salud-action="dose-status" data-med="' + U.escapeHtml(d.medId) + '" data-key="' + U.escapeHtml(d.key) + '" data-status="skipped">Omitir</button>';
     }
     if (d.status !== 'pending') {
-      actions += '<button type="button" class="btn btn-sm btn-outline" data-salud-action="dose-status" data-med="' + U.escapeHtml(d.medId) + '" data-key="' + U.escapeHtml(d.key) + '" data-status="pending">Pendiente</button>';
+      actions += '<button type="button" class="btn btn-xs btn-outline" data-salud-action="dose-status" data-med="' + U.escapeHtml(d.medId) + '" data-key="' + U.escapeHtml(d.key) + '" data-status="pending">Pendiente</button>';
     }
 
     return (
@@ -233,7 +233,7 @@
           '</div>' +
         '</div>' +
         '<div class="dose-actions">' +
-          '<button type="button" class="btn btn-sm btn-danger-soft" data-salud-action="delete-eventual" data-id="' + U.escapeHtml(t.id) + '">Quitar</button>' +
+          '<button type="button" class="btn btn-xs btn-danger-soft" data-salud-action="delete-eventual" data-id="' + U.escapeHtml(t.id) + '">Quitar</button>' +
         '</div>' +
       '</div>'
     );
@@ -519,23 +519,48 @@
       : '<div class="card empty-state">No hay antecedentes registrados.</div>';
   }
 
+  var estFilterTipo = 'Todos';
+  var EST_TYPES = ['Laboratorio', 'Imagen', 'Cardiología', 'Consulta'];
+  var DOC_TYPES = ['Credencial', 'DNI', 'Carnet', 'Certificado', 'Otro'];
+  var EST_TIPO_LABELS = {
+    Laboratorio: '🧪 Laboratorio',
+    Imagen: '🩻 Imagen',
+    Cardiología: '❤️ Cardiología',
+    Consulta: '📋 Informe / Receta',
+    Credencial: '🪪 Credencial',
+    DNI: '🪪 DNI / ID',
+    Carnet: '💉 Carnet Vacunas',
+    Certificado: '📜 Certificado',
+    Otro: '📄 Otro'
+  };
+
   function renderEstudios(patient) {
     var grid = U.byId('saludEstudiosGrid');
     if (!patient) {
       grid.innerHTML = '<div class="card empty-state">Primero crea una persona.</div>';
       return;
     }
-    var list = getSaludData().estudios.filter(function (e) { return e.perfil_id === patient.id; })
-      .sort(function (a, b) { return String(b.fecha || '').localeCompare(String(a.fecha || '')); });
+    var list = getSaludData().estudios.filter(function (e) {
+      if (e.perfil_id !== patient.id) return false;
+      var tipo = e.tipo || 'Otro';
+      if (estFilterTipo === 'Todos') return true;
+      if (estFilterTipo === 'grupo_estudios') return EST_TYPES.indexOf(tipo) !== -1;
+      if (estFilterTipo === 'grupo_docs') return DOC_TYPES.indexOf(tipo) !== -1;
+      return tipo === estFilterTipo;
+    }).sort(function (a, b) { return String(b.fecha || '').localeCompare(String(a.fecha || '')); });
 
     grid.innerHTML = list.length
       ? list.map(function (e) {
+          var tipo = e.tipo || 'Otro';
+          var isDoc = DOC_TYPES.indexOf(tipo) !== -1;
+          var badgeCls = isDoc ? 'badge-purple' : 'badge-teal';
+          var badgeLbl = EST_TIPO_LABELS[tipo] || tipo;
           return (
             '<div class="card">' +
               '<div class="card-header" style="margin-bottom:0.35rem">' +
                 '<div><div style="font-weight:800">' + U.escapeHtml(e.titulo) + '</div>' +
                 '<div class="text-muted">' + U.formatDateEs(e.fecha) + (e.institucion ? ' · ' + U.escapeHtml(e.institucion) : '') + '</div></div>' +
-                '<span class="badge badge-teal">' + U.escapeHtml(e.tipo || 'Estudio') + '</span>' +
+                '<span class="badge ' + badgeCls + '">' + U.escapeHtml(badgeLbl) + '</span>' +
               '</div>' +
               (e.resultado_resumen ? '<p style="font-size:0.88rem;margin-bottom:0.75rem">' + U.escapeHtml(e.resultado_resumen) + '</p>' : '') +
               '<div class="flex-wrap-gap">' +
@@ -546,7 +571,7 @@
             '</div>'
           );
         }).join('')
-      : '<div class="card empty-state">Sin estudios médicos cargados. Sube fotos o PDFs para tenerlos siempre a mano.</div>';
+      : '<div class="card empty-state">Sin estudios ni documentación en esta vista. Sube fotos o PDFs (credenciales, vacunas, recetas, estudios).</div>';
   }
 
   function renderPacientes() {
@@ -600,7 +625,12 @@
   function updateAlarmUI() {
     var btn = U.byId('btnAlarmToggle');
     var setBtn = U.byId('btnToggleAlarmFromSettings');
-    if (btn) btn.classList.toggle('alarm-active', alarmsEnabled);
+    if (btn) {
+      btn.classList.toggle('alarm-active', alarmsEnabled);
+      btn.innerHTML = alarmsEnabled
+        ? '<span>🔔 Alarmas activas (tocar para desactivar)</span>'
+        : '<span>🔕 Alarmas desactivadas (tocar para activar)</span>';
+    }
     if (setBtn) setBtn.textContent = alarmsEnabled ? 'Alertas activadas (desactivar)' : 'Activar alertas en la app';
   }
 
@@ -740,7 +770,7 @@
     if (estId) {
       var e = getSaludData().estudios.find(function (x) { return x.id === estId; });
       if (!e) return;
-      U.byId('estModalTitle').textContent = 'Editar Estudio';
+      U.byId('estModalTitle').textContent = 'Editar Estudio / Doc';
       U.byId('estId').value = e.id;
       U.byId('estTitulo').value = e.titulo;
       U.byId('estTipo').value = e.tipo || 'Laboratorio';
@@ -755,7 +785,7 @@
         U.byId('estQuitarArchivoWrap').classList.remove('hidden');
       }
     } else {
-      U.byId('estModalTitle').textContent = 'Nuevo Estudio Médico';
+      U.byId('estModalTitle').textContent = 'Nuevo Estudio / Documentación';
       U.byId('estId').value = '';
       U.byId('estFecha').value = U.getTodayISO();
       U.byId('estExistingArchivoId').value = '';
@@ -1007,6 +1037,14 @@
       UI.vibrateDevice();
       UI.showToast('Prueba de alerta ejecutada');
     });
+    var setTestBtn = U.byId('btnSettingsTestAlarm');
+    if (setTestBtn) {
+      setTestBtn.addEventListener('click', function () {
+        UI.playGentleBeep();
+        UI.vibrateDevice();
+        UI.showToast('Prueba de alerta ejecutada');
+      });
+    }
 
     U.byId('alarmActionTaken').addEventListener('click', function () {
       if (currentAlarmDose) setDoseStatus(currentAlarmDose.medId, currentAlarmDose.key, 'taken', currentAlarmDose.patientId);
@@ -1023,11 +1061,18 @@
       currentAlarmDose = null;
     });
 
-    // Filtro antecedentes
+    // Filtro antecedentes y estudios/docs
     U.byId('saludAntFilter').addEventListener('change', function (e) {
       antFilterTipo = e.target.value;
       renderAntecedentes(getActivePatient());
     });
+    var estFilterEl = U.byId('saludEstFilter');
+    if (estFilterEl) {
+      estFilterEl.addEventListener('change', function (e) {
+        estFilterTipo = e.target.value;
+        renderEstudios(getActivePatient());
+      });
+    }
 
     // Calendario
     document.querySelectorAll('[data-salud-cal]').forEach(function (btn) {

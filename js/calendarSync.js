@@ -8,8 +8,8 @@
 
   var U = window.HogarUtils;
   var CAL_SCOPE = 'https://www.googleapis.com/auth/calendar.events';
-  var cachedAccessToken = '';
-  var cachedTokenExp = 0;
+  var TASKS_SCOPE = 'https://www.googleapis.com/auth/tasks';
+  var tokenCache = {};
 
   function getLocalTimeZone() {
     try {
@@ -60,9 +60,10 @@
     return y + '-' + mo + '-' + d + 'T' + h + ':' + mi + ':00' + sign + oh + ':' + om;
   }
 
-  function requestCalendarAccessToken(userEmail) {
-    if (cachedAccessToken && cachedTokenExp > Date.now() + 30000) {
-      return Promise.resolve(cachedAccessToken);
+  function requestAccessToken(scope, userEmail) {
+    var cached = tokenCache[scope];
+    if (cached && cached.token && cached.exp > Date.now() + 30000) {
+      return Promise.resolve(cached.token);
     }
 
     var cfg = U.getRuntimeConfig();
@@ -74,23 +75,29 @@
     return new Promise(function (resolve, reject) {
       var tokenClient = window.google.accounts.oauth2.initTokenClient({
         client_id: cfg.GOOGLE_CLIENT_ID,
-        scope: CAL_SCOPE,
+        scope: scope,
         hint: userEmail || undefined,
         callback: function (resp) {
           if (resp && resp.access_token) {
-            cachedAccessToken = resp.access_token;
-            cachedTokenExp = Date.now() + ((Number(resp.expires_in) || 3500) * 1000);
-            resolve(cachedAccessToken);
+            tokenCache[scope] = {
+              token: resp.access_token,
+              exp: Date.now() + ((Number(resp.expires_in) || 3500) * 1000)
+            };
+            resolve(resp.access_token);
           } else {
-            reject(new Error((resp && resp.error) || 'Permiso de Google Calendar denegado.'));
+            reject(new Error((resp && resp.error) || 'Permiso de Google denegado.'));
           }
         },
         error_callback: function (err) {
-          reject(new Error((err && err.message) || 'No se pudo autorizar Google Calendar.'));
+          reject(new Error((err && err.message) || 'No se pudo autorizar el servicio de Google.'));
         }
       });
       tokenClient.requestAccessToken({ prompt: '' });
     });
+  }
+
+  function requestCalendarAccessToken(userEmail) {
+    return requestAccessToken(CAL_SCOPE, userEmail);
   }
 
   function createGoogleCalendarEvent(accessToken, eventBody) {
@@ -259,9 +266,65 @@
     });
   }
 
+  function syncTaskToGoogleTasks(tarea, userEmail) {
+    var notesParts = [];
+    if (tarea.prioridad) notesParts.push('Prioridad: ' + tarea.prioridad);
+    if (tarea.descripcion) notesParts.push(tarea.descripcion);
+    notesParts.push('Creado desde HOGAR');
+    var taskBody = {
+      title: tarea.titulo || 'Tarea HOGAR',
+      notes: notesParts.join('\n'),
+      status: tarea.estado === 'hecha' ? 'completed' : 'needsAction'
+    };
+    if (tarea.fecha_limite) {
+      taskBody.due = parseDateISO(tarea.fecha_limite) + 'T00:00:00.000Z';
+    }
+
+    return requestAccessToken(TASKS_SCOPE, userEmail).then(function (accessToken) {
+      return fetch('https://tasks.googleapis.com/tasks/v1/lists/@default/tasks', {
+        method: 'POST',
+        headers: {
+          'Authorization': 'Bearer ' + accessToken,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(taskBody)
+      }).then(function (res) {
+        if (!res.ok) {
+          return res.text().then(function (t) {
+            var detail = t.slice(0, 180);
+            try {
+              var parsed = JSON.parse(t);
+              if (parsed && parsed.error && parsed.error.message) detail = parsed.error.message;
+            } catch (e) {}
+            var err = new Error('Error de Google Tasks (' + res.status + '): ' + detail);
+            if (res.status === 403 || /not been used|disabled|insufficient|scope/i.test(detail)) {
+              err.code = 'TASKS_API_DISABLED';
+            }
+            throw err;
+          });
+        }
+        return res.json();
+      });
+    });
+  }
+
+  function syncTaskAsCalendarEvent(tarea, userEmail) {
+    var notesParts = [];
+    if (tarea.prioridad) notesParts.push('Prioridad: ' + tarea.prioridad);
+    if (tarea.descripcion) notesParts.push(tarea.descripcion);
+    return syncEventToGoogleCalendar({
+      titulo: '✅ ' + (tarea.titulo || 'Tarea HOGAR'),
+      fecha_inicio: parseDateISO(tarea.fecha_limite),
+      fecha_fin: parseDateISO(tarea.fecha_limite),
+      notas: notesParts.join('\n')
+    }, userEmail);
+  }
+
   window.HogarCalendar = {
     syncMedToGoogleCalendar: syncMedToGoogleCalendar,
     syncMedsListToGoogleCalendar: syncMedsListToGoogleCalendar,
-    syncEventToGoogleCalendar: syncEventToGoogleCalendar
+    syncEventToGoogleCalendar: syncEventToGoogleCalendar,
+    syncTaskToGoogleTasks: syncTaskToGoogleTasks,
+    syncTaskAsCalendarEvent: syncTaskAsCalendarEvent
   };
 })();

@@ -61,6 +61,8 @@
     var t = theme === 'dark' ? 'dark' : 'light';
     U.safeSet(U.THEME_KEY, t);
     document.documentElement.setAttribute('data-theme', t);
+    var lbl = U.byId('themeToggleLabel');
+    if (lbl) lbl.textContent = t === 'dark' ? 'Tema oscuro (cambiar a claro)' : 'Tema claro (cambiar a oscuro)';
     var icon = U.byId('themeIcon');
     if (!icon) return;
     icon.innerHTML = t === 'dark'

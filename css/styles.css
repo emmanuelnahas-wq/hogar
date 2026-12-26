@@ -734,41 +734,52 @@ button, input, select, textarea {
 /* =========================================
    DOSIS Y CALENDARIO
    ========================================= */
-.dose-list { display: flex; flex-direction: column; gap: 0.7rem; }
+.dose-list { display: flex; flex-direction: column; gap: 0.5rem; }
 
 .dose-item {
   background: var(--bg-surface-alt);
   border: 1px solid var(--border-soft);
   border-left: 4px solid var(--primary);
   border-radius: var(--radius-sm);
-  padding: 0.85rem;
+  padding: 0.55rem 0.65rem;
   display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem;
 }
 
 .dose-item.status-taken { border-left-color: var(--success); opacity: 0.92; }
 .dose-item.status-skipped { border-left-color: var(--danger); opacity: 0.88; }
 .dose-item.eventual { border-left-color: var(--purple); }
 
-.dose-top { display: flex; align-items: flex-start; gap: 0.75rem; }
+.dose-top { display: flex; align-items: center; gap: 0.55rem; flex: 1; min-width: 0; }
 
 .dose-time-box {
-  min-width: 70px;
+  min-width: 54px;
   text-align: center;
   background: var(--bg-surface);
   border: 1px solid var(--border);
   border-radius: 8px;
-  padding: 0.35rem 0.4rem;
+  padding: 0.25rem 0.3rem;
   flex-shrink: 0;
 }
 
-.dose-time { font-size: 1.05rem; font-weight: 800; color: var(--primary); display: block; line-height: 1.1; }
-.dose-sub { font-size: 0.68rem; color: var(--text-muted); font-weight: 600; }
+.dose-time { font-size: 0.96rem; font-weight: 800; color: var(--primary); display: block; line-height: 1.1; }
+.dose-sub { font-size: 0.64rem; color: var(--text-muted); font-weight: 600; }
 .dose-details { flex: 1; min-width: 0; }
-.dose-med-name { font-weight: 800; font-size: 1rem; word-wrap: break-word; }
-.dose-med-meta { font-size: 0.84rem; color: var(--text-muted); margin-top: 0.2rem; }
-.dose-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 0.45rem; }
+.dose-med-name { font-weight: 800; font-size: 0.92rem; line-height: 1.25; word-wrap: break-word; }
+.dose-med-meta { font-size: 0.78rem; color: var(--text-muted); margin-top: 0.15rem; }
+.dose-actions { display: flex; flex-direction: column; gap: 0.28rem; flex-shrink: 0; width: 78px; }
+
+.btn-xs {
+  min-height: 28px;
+  padding: 0.2rem 0.45rem;
+  font-size: 0.74rem;
+  border-radius: 7px;
+  width: 100%;
+  line-height: 1.1;
+}
 
 .badge {
   display: inline-flex;
@@ -1096,7 +1107,7 @@ textarea.form-control { min-height: 76px; resize: vertical; }
   .form-group.full { grid-column: 1 / -1; }
   .week-grid { grid-template-columns: repeat(7, 1fr); }
   .dose-item { flex-direction: row; align-items: center; justify-content: space-between; }
-  .dose-actions { display: flex; flex-wrap: nowrap; }
+  .dose-actions { display: flex; flex-direction: column; width: 88px; }
   .modal-backdrop { align-items: center; padding: 1rem; }
   .modal-box { border-radius: var(--radius-lg); padding: 1.35rem; }
   .month-cell { min-height: 76px; padding: 6px; }
@@ -1718,4 +1729,157 @@ textarea.form-control { min-height: 76px; resize: vertical; }
   border-radius: 50%;
   margin-top: 5px;
   flex-shrink: 0;
+}
+
+/* =========================================
+   V2.3: MENÚ CONFIGURACIÓN, DESHACER,
+   LISTAS AGRUPADAS Y BOTÓN DE MARCA
+   ========================================= */
+.brand-btn {
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 10px;
+}
+.brand-btn:active {
+  transform: scale(0.95);
+}
+
+.brand-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+}
+
+.brand-title-btn {
+  background: transparent;
+  border: none;
+  padding: 0;
+  font-weight: 900;
+  font-size: 1.12rem;
+  letter-spacing: 0.03em;
+  color: var(--primary);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  line-height: 1.1;
+}
+
+.brand-caret {
+  font-size: 0.72rem;
+  opacity: 0.75;
+}
+
+#btnUndo:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+#btnUndo.undo-ready {
+  color: var(--primary);
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+/* Listas: fila de categoría, subgrupos y enlace para editar tipo */
+.list-quick-form {
+  margin-bottom: 0.65rem;
+}
+
+.list-quick-form .list-quick-add {
+  margin-bottom: 0.4rem;
+}
+
+.list-quick-row2 {
+  display: flex;
+  gap: 0.45rem;
+}
+
+.lista-cat-select {
+  font-size: 0.85rem;
+  padding: 0.38rem 0.6rem;
+  min-height: 36px;
+}
+
+.list-group + .list-group {
+  margin-top: 0.6rem;
+}
+
+.list-group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--primary);
+  padding: 0.35rem 0.2rem 0.25rem;
+  margin-top: 0.35rem;
+  border-bottom: 1.5px solid var(--border-soft);
+  margin-bottom: 0.4rem;
+}
+
+.item-cat-link {
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin-top: 2px;
+  font-size: 0.73rem;
+  color: var(--text-muted);
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-align: left;
+  display: inline-block;
+}
+
+.item-cat-link:hover {
+  color: var(--primary);
+}
+
+/* Modal de Configuración */
+.settings-section {
+  background: var(--bg-surface-alt);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  padding: 0.85rem;
+  margin-bottom: 0.85rem;
+}
+
+.settings-section-title {
+  font-size: 0.82rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  margin-bottom: 0.6rem;
+}
+
+.settings-actions-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.settings-row-btn {
+  justify-content: flex-start;
+  text-align: left;
+  font-size: 0.88rem;
+}
+
+.settings-row-btn.alarm-active {
+  background: var(--teal-soft);
+  border-color: var(--teal);
+  color: var(--teal);
+}
+
+.settings-alarm-row {
+  display: flex;
+  gap: 0.45rem;
+  align-items: stretch;
 }

@@ -120,6 +120,7 @@
           (t.descripcion ? '<p style="font-size:0.86rem;margin-bottom:0.65rem">' + U.escapeHtml(t.descripcion) + '</p>' : '') +
           '<div class="flex-wrap-gap">' +
             '<button type="button" class="btn btn-sm ' + (t.estado === 'hecha' ? 'btn-outline' : 'btn-success-soft') + '" data-agenda-action="toggle-tarea" data-id="' + U.escapeHtml(t.id) + '" data-state="' + nextState + '">' + stateLabel + '</button>' +
+            '<button type="button" class="btn btn-sm btn-teal" data-agenda-action="gtask-tarea" data-id="' + U.escapeHtml(t.id) + '">📅 A Calendar</button>' +
             '<button type="button" class="btn btn-sm btn-outline" data-agenda-action="edit-tarea" data-id="' + U.escapeHtml(t.id) + '">Editar</button>' +
             '<button type="button" class="btn btn-sm btn-danger-soft" data-agenda-action="delete-tarea" data-id="' + U.escapeHtml(t.id) + '">Eliminar</button>' +
           '</div>' +
@@ -272,6 +273,31 @@
       if (act === 'toggle-tarea') {
         SYNC.mutate('tareas_setEstado', { id: id, estado: target.dataset.state });
         UI.showToast(target.dataset.state === 'hecha' ? '¡Tarea completada!' : 'Tarea reabierta');
+      } else if (act === 'gtask-tarea') {
+        var tObj = getAgendaData().tareas.find(function (x) { return x.id === id; });
+        if (!tObj) return;
+        UI.showToast('Agregando tarea a Google Calendar...');
+        CAL.syncTaskToGoogleTasks(tObj, getUserEmail()).then(function () {
+          UI.showToast('¡Tarea agregada a Google Tasks / Calendar!', 3200);
+        }).catch(function (err) {
+          var msg = String((err && err.message) || '');
+          if (err && (err.code === 'TASKS_API_DISABLED' || msg.toLowerCase().indexOf('tasks') !== -1 || msg.indexOf('403') !== -1)) {
+            UI.openConfirm(
+              'Google Tasks no habilitado',
+              '<p>Para agregarla como <strong>Tarea</strong> nativa en Google Calendar hay que habilitar <strong>Google Tasks API</strong> en Google Cloud Console.</p><p style="margin-top:0.45rem">¿Quieres agregarla ahora como evento de día completo en tu Google Calendar?</p>',
+              'Agregar como evento',
+              function () {
+                CAL.syncTaskAsCalendarEvent(tObj, getUserEmail()).then(function () {
+                  UI.showToast('¡Tarea agregada como evento en Google Calendar!');
+                }).catch(function (err2) {
+                  UI.showToast((err2 && err2.message) || 'No se pudo agregar a Google Calendar', 4000);
+                });
+              }
+            );
+          } else {
+            UI.showToast(msg || 'No se pudo agregar a Google Calendar', 4000);
+          }
+        });
       } else if (act === 'edit-tarea') {
         openTareaModal(id);
       } else if (act === 'delete-tarea') {

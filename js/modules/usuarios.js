@@ -127,9 +127,33 @@
       });
     }
 
-    // Gestión de familia (solo visible para admin)
+    // Gestión de familia (admin) o vista informativa (miembro)
     var adminWrap = U.byId('usuariosAdminWrap');
+    var rosterWrap = U.byId('usuariosMemberRoster');
     adminWrap.classList.toggle('hidden', !isAdmin);
+    if (rosterWrap) rosterWrap.classList.toggle('hidden', isAdmin);
+
+    if (!isAdmin && rosterWrap) {
+      var actives = (st.usuarios || []).filter(function (u) { return U.toBool(u.activo, true); });
+      U.byId('usuariosRosterGrid').innerHTML = actives.length
+        ? actives.map(function (u) {
+            return (
+              '<div class="card" style="padding:0.75rem">' +
+                '<div style="display:flex;align-items:center;gap:0.65rem">' +
+                  '<div class="user-avatar" style="background:' + U.escapeHtml(u.color || '#0284c7') + '">' +
+                    U.escapeHtml((u.nombre || u.email || 'U').slice(0, 1).toUpperCase()) +
+                  '</div>' +
+                  '<div style="flex:1;min-width:0">' +
+                    '<div style="font-weight:800">' + U.escapeHtml(u.nombre || u.email) + '</div>' +
+                    '<div class="text-muted" style="font-size:0.78rem;word-break:break-all">' + U.escapeHtml(u.email) + '</div>' +
+                  '</div>' +
+                  '<span class="badge ' + (u.rol === 'admin' ? 'badge-teal' : 'badge-pending') + '">' + (u.rol === 'admin' ? 'Admin' : 'Miembro') + '</span>' +
+                '</div>' +
+              '</div>'
+            );
+          }).join('')
+        : '<div class="text-muted">Sin integrantes cargados.</div>';
+    }
 
     if (isAdmin) {
       var list = st.usuarios || [];

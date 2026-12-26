@@ -44,14 +44,21 @@
     <header class="app-header">
       <div class="header-inner">
         <div class="brand">
-          <div class="brand-icon"><img src="./icons/icon-192.png" alt="HOGAR" /></div>
-          <div>
-            HOGAR
+          <button type="button" class="brand-btn" id="btnOpenSettings" title="Configuración de HOGAR" aria-label="Abrir configuración">
+            <div class="brand-icon"><img src="./icons/icon-192.png" alt="HOGAR" /></div>
+          </button>
+          <div class="brand-meta">
+            <button type="button" class="brand-title-btn" id="btnOpenSettingsTitle" title="Configuración de HOGAR">HOGAR <span class="brand-caret">▾</span></button>
             <span class="header-sync-mini" id="headerSyncText" title="Toca para sincronizar">● Al día</span>
           </div>
         </div>
 
         <div class="header-right">
+          <button type="button" class="icon-btn" id="btnUndo" title="Deshacer último cambio" aria-label="Deshacer" disabled>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>
+            </svg>
+          </button>
           <button type="button" class="icon-btn" id="btnSync" title="Sincronizar con Google Sheets" aria-label="Sincronizar">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/>
@@ -59,20 +66,12 @@
             </svg>
             <span id="syncDot" class="sync-dot"></span>
           </button>
-          <button type="button" class="icon-btn" id="btnAlarmToggle" title="Alertas de medicación en la app" aria-label="Alarmas">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M5 3 2 6"/><path d="m22 6-3-3"/>
-            </svg>
-          </button>
           <button type="button" class="icon-btn" id="btnNotifBell" title="Novedades" aria-label="Novedades">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
               <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
             </svg>
             <span id="notifBadge" class="notif-badge hidden">0</span>
-          </button>
-          <button type="button" class="icon-btn" id="btnThemeToggle" title="Modo claro/oscuro" aria-label="Tema">
-            <svg id="themeIcon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"></svg>
           </button>
         </div>
       </div>
@@ -82,7 +81,7 @@
         <button type="button" class="desktop-tab-btn" data-tab="salud">Salud</button>
         <button type="button" class="desktop-tab-btn" data-tab="agenda">Agenda</button>
         <button type="button" class="desktop-tab-btn" data-tab="listas">Listas</button>
-        <button type="button" class="desktop-tab-btn" data-tab="hogar">Hogar</button>
+        <button type="button" class="desktop-tab-btn" data-tab="hogar">CASA</button>
       </nav>
     </header>
 
@@ -123,7 +122,7 @@
           <button type="button" class="quick-action-tile" id="qaTarea"><span class="qa-icon">✅</span><span>+ Tarea</span></button>
           <button type="button" class="quick-action-tile" id="qaGasto"><span class="qa-icon">💸</span><span>+ Gasto</span></button>
           <button type="button" class="quick-action-tile" id="qaComidas"><span class="qa-icon">🍽️</span><span>Comidas</span></button>
-          <button type="button" class="quick-action-tile" id="qaEstudio"><span class="qa-icon">📄</span><span>+ Estudio</span></button>
+          <button type="button" class="quick-action-tile" id="qaEstudio"><span class="qa-icon">📄</span><span>+ Estudio/Doc</span></button>
         </div>
 
         <div class="card hidden" id="hoyComidasCard">
@@ -180,7 +179,7 @@
           <button type="button" class="subtab-btn" data-salud-tab="calendario">Calendario</button>
           <button type="button" class="subtab-btn" data-salud-tab="medicacion">Medicación</button>
           <button type="button" class="subtab-btn" data-salud-tab="antecedentes">Antecedentes</button>
-          <button type="button" class="subtab-btn" data-salud-tab="estudios">Estudios</button>
+          <button type="button" class="subtab-btn" data-salud-tab="estudios">Estudios y Docs</button>
           <button type="button" class="subtab-btn" data-salud-tab="pacientes">Personas</button>
           <button type="button" class="subtab-btn" data-salud-tab="datos">PDF / Datos</button>
         </div>
@@ -256,8 +255,21 @@
 
         <div id="salud-sub-estudios" class="salud-subview">
           <div class="card-header">
-            <h3 class="card-title">Estudios e Informes</h3>
-            <button type="button" class="btn btn-sm btn-primary" id="btnSaludAddEst">+ Subir Estudio</button>
+            <select id="saludEstFilter" class="form-control" style="max-width:215px">
+              <option value="Todos">Todos (Estudios y Docs)</option>
+              <option value="grupo_estudios">Solo Estudios médicos</option>
+              <option value="grupo_docs">Solo Documentación / Cred.</option>
+              <option value="Laboratorio">🧪 Laboratorio</option>
+              <option value="Imagen">🩻 Imagen / Rx / Eco</option>
+              <option value="Cardiología">❤️ Cardiología</option>
+              <option value="Consulta">📋 Informe / Receta</option>
+              <option value="Credencial">🪪 Credencial Obra Social</option>
+              <option value="DNI">🪪 DNI / Identidad</option>
+              <option value="Carnet">💉 Carnet de Vacunas</option>
+              <option value="Certificado">📜 Certificado / Apto</option>
+              <option value="Otro">📄 Otro</option>
+            </select>
+            <button type="button" class="btn btn-sm btn-primary" id="btnSaludAddEst">+ Estudio / Doc</button>
           </div>
           <div id="saludEstudiosGrid" class="cards-grid"></div>
         </div>
@@ -359,11 +371,18 @@
             </div>
             <button type="button" class="btn btn-sm btn-outline" id="btnListaEdit">⚙️ Lista</button>
           </div>
-          <form id="listaQuickForm" class="list-quick-add">
-            <input type="text" id="listaQuickText" class="form-control" placeholder="Agregar ítem y pulsar Enter..." required />
-            <input type="text" id="listaQuickQty" class="form-control qty-input" placeholder="Cant." />
-            <button type="submit" class="btn btn-primary">+</button>
+          <form id="listaQuickForm" class="list-quick-form">
+            <div class="list-quick-add">
+              <input type="text" id="listaQuickText" class="form-control" placeholder="Agregar ítem y pulsar Enter..." required autocomplete="off" />
+              <input type="text" id="listaQuickQty" class="form-control qty-input" placeholder="Cant." />
+              <button type="submit" class="btn btn-primary">+</button>
+            </div>
+            <div class="list-quick-row2">
+              <select id="listaQuickCat" class="form-control lista-cat-select" aria-label="Tipo de ítem"></select>
+            </div>
           </form>
+
+          <div id="listaCatalogSuggestions" class="chip-row hidden" style="margin-bottom:0.65rem"></div>
 
           <div id="listasFreqWrap" class="hidden" style="margin-bottom:0.75rem">
             <div class="text-muted" style="font-size:0.76rem;font-weight:700;margin-bottom:0.3rem">⭐ Frecuentes (1 toque):</div>
@@ -467,12 +486,8 @@
           <div id="gastosListGrid" class="cards-grid"></div>
         </div>
 
-        <!-- Sub-vista Familia y Ajustes -->
+        <!-- Sub-vista Familia -->
         <div id="hogar-sub-familia" class="hogar-subview">
-          <div class="card">
-            <div class="card-title" style="margin-bottom:0.75rem">Mi cuenta y Notificaciones</div>
-            <div id="myProfileCard"></div>
-          </div>
           <div class="card hidden" id="usuariosAdminWrap">
             <div class="card-header">
               <div class="card-title">Familia y Permisos</div>
@@ -481,10 +496,9 @@
             <p class="text-muted" style="margin-bottom:0.8rem">Los usuarios activos se agregan automáticamente como personas en el módulo Salud.</p>
             <div id="usuariosGrid" class="cards-grid"></div>
           </div>
-          <div class="card">
-            <div class="card-title" style="margin-bottom:0.45rem">Conexión y Sesión</div>
-            <div id="connectionStatusText" style="font-size:0.88rem;margin-bottom:0.85rem"></div>
-            <button type="button" class="btn btn-danger-soft btn-block" id="btnLogout">Cerrar sesión</button>
+          <div class="card hidden" id="usuariosMemberRoster">
+            <div class="card-title" style="margin-bottom:0.6rem">Integrantes de la Familia</div>
+            <div id="usuariosRosterGrid" class="cards-grid"></div>
           </div>
         </div>
       </section>
@@ -493,7 +507,7 @@
     <!-- BARRA INFERIOR MOBILE (5 BOTONES) -->
     <nav class="bottom-nav" role="tablist" aria-label="Navegación principal">
       <button type="button" class="bottom-nav-btn active" data-tab="hoy">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
         <span>Hoy</span>
       </button>
       <button type="button" class="bottom-nav-btn" data-tab="salud">
@@ -509,8 +523,8 @@
         <span>Listas</span>
       </button>
       <button type="button" class="bottom-nav-btn" data-tab="hogar">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-        <span>Hogar</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+        <span>CASA</span>
       </button>
     </nav>
   </div>
@@ -607,18 +621,32 @@
 
   <div class="modal-backdrop" id="estModal" role="dialog" aria-modal="true">
     <div class="modal-box">
-      <div class="modal-header"><h3 class="modal-title" id="estModalTitle">Nuevo Estudio Médico</h3><button type="button" class="icon-btn" data-close-modal="estModal">&times;</button></div>
+      <div class="modal-header"><h3 class="modal-title" id="estModalTitle">Estudio o Documentación</h3><button type="button" class="icon-btn" data-close-modal="estModal">&times;</button></div>
       <form id="estForm">
         <input type="hidden" id="estId" /><input type="hidden" id="estExistingArchivoId" /><input type="hidden" id="estExistingArchivoNombre" /><input type="hidden" id="estExistingArchivoMime" />
         <div class="form-grid">
-          <div class="form-group full"><label for="estTitulo">Título *</label><input type="text" id="estTitulo" class="form-control" required /></div>
+          <div class="form-group full"><label for="estTitulo">Título *</label><input type="text" id="estTitulo" class="form-control" required placeholder="Ej: Hemograma, Credencial OSDE, Carnet..." /></div>
           <div class="form-group">
             <label for="estTipo">Tipo</label>
-            <select id="estTipo" class="form-control"><option value="Laboratorio">Laboratorio</option><option value="Imagen">Imagen / Rx / Eco</option><option value="Cardiología">Cardiología</option><option value="Consulta">Informe / Receta</option><option value="Otro">Otro</option></select>
+            <select id="estTipo" class="form-control">
+              <optgroup label="Estudios Médicos">
+                <option value="Laboratorio">Laboratorio</option>
+                <option value="Imagen">Imagen / Rx / Eco</option>
+                <option value="Cardiología">Cardiología</option>
+                <option value="Consulta">Informe / Receta</option>
+              </optgroup>
+              <optgroup label="Documentación y Credenciales">
+                <option value="Credencial">Credencial Obra Social</option>
+                <option value="DNI">DNI / Identidad</option>
+                <option value="Carnet">Carnet de Vacunas</option>
+                <option value="Certificado">Certificado / Apto</option>
+                <option value="Otro">Otro documento</option>
+              </optgroup>
+            </select>
           </div>
           <div class="form-group"><label for="estFecha">Fecha</label><input type="date" id="estFecha" class="form-control" /></div>
-          <div class="form-group full"><label for="estInstitucion">Laboratorio / Médico</label><input type="text" id="estInstitucion" class="form-control" /></div>
-          <div class="form-group full"><label for="estResumen">Resumen / Resultado</label><textarea id="estResumen" class="form-control"></textarea></div>
+          <div class="form-group full"><label for="estInstitucion">Institución / Obra social / Emisor</label><input type="text" id="estInstitucion" class="form-control" /></div>
+          <div class="form-group full"><label for="estResumen">Resumen / Nº afiliado / Notas</label><textarea id="estResumen" class="form-control"></textarea></div>
           <div class="form-group full"><label for="estArchivoInput">Foto o PDF (Drive)</label><input type="file" id="estArchivoInput" class="form-control" accept="image/*,.pdf" /><div class="text-muted" id="estArchivoHint"></div></div>
           <div class="form-group full hidden" id="estQuitarArchivoWrap"><label class="check-row"><input type="checkbox" id="estQuitarArchivo" /> Quitar archivo adjunto actual</label></div>
         </div>
@@ -689,6 +717,22 @@
           <button type="button" class="btn btn-danger-soft hidden" id="btnListaDelete">Eliminar</button>
           <button type="submit" class="btn btn-primary" style="grid-column:span 1">Guardar</button>
         </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="listaItemModal" role="dialog" aria-modal="true">
+    <div class="modal-box modal-sm">
+      <div class="modal-header"><h3 class="modal-title">Editar ítem</h3><button type="button" class="icon-btn" data-close-modal="listaItemModal">&times;</button></div>
+      <form id="listaItemForm">
+        <input type="hidden" id="liEditId" />
+        <div class="form-grid">
+          <div class="form-group full"><label for="liEditTexto">Nombre del ítem *</label><input type="text" id="liEditTexto" class="form-control" required /></div>
+          <div class="form-group"><label for="liEditQty">Cantidad</label><input type="text" id="liEditQty" class="form-control" placeholder="Ej: 2 kg" /></div>
+          <div class="form-group"><label for="liEditCat">Tipo / Categoría</label><select id="liEditCat" class="form-control"></select></div>
+          <div class="form-group full"><label for="liEditCatCustom">O crear nuevo tipo</label><input type="text" id="liEditCatCustom" class="form-control" placeholder="Opcional (ej: Dietética, Congelados)" /></div>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline" data-close-modal="listaItemModal">Cancelar</button><button type="submit" class="btn btn-primary">Guardar</button></div>
       </form>
     </div>
   </div>
@@ -838,6 +882,36 @@
   </div>
 
   <!-- MODALES GENERALES -->
+  <div class="modal-backdrop" id="settingsModal" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <div class="modal-header"><h3 class="modal-title">⚙️ Configuración</h3><button type="button" class="icon-btn" data-close-modal="settingsModal">&times;</button></div>
+      <div class="settings-section">
+        <div class="settings-section-title">Sistema y Apariencia</div>
+        <div class="settings-actions-stack">
+          <button type="button" class="btn btn-outline btn-block settings-row-btn" id="btnThemeToggle">
+            <svg id="themeIcon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"></svg>
+            <span id="themeToggleLabel">Tema claro (cambiar a oscuro)</span>
+          </button>
+          <div class="settings-alarm-row">
+            <button type="button" class="btn btn-outline settings-row-btn" id="btnAlarmToggle" style="flex:1">
+              <span>🔕 Alarmas desactivadas</span>
+            </button>
+            <button type="button" class="btn btn-outline" id="btnSettingsTestAlarm" title="Probar sonido">🔊</button>
+          </div>
+        </div>
+      </div>
+      <div class="settings-section">
+        <div class="settings-section-title">Mi cuenta y Notificaciones</div>
+        <div id="myProfileCard"></div>
+      </div>
+      <div class="settings-section" style="margin-bottom:0">
+        <div class="settings-section-title">Conexión y Sesión</div>
+        <div id="connectionStatusText" style="font-size:0.88rem;margin-bottom:0.8rem"></div>
+        <button type="button" class="btn btn-danger-soft btn-block" id="btnLogout">Cerrar sesión</button>
+      </div>
+    </div>
+  </div>
+
   <div class="modal-backdrop" id="connectModal" role="dialog" aria-modal="true">
     <div class="modal-box">
       <div class="modal-header"><h3 class="modal-title">Configurar conexión</h3><button type="button" class="icon-btn" data-close-modal="connectModal">&times;</button></div>

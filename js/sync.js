@@ -28,12 +28,21 @@
   var onLocalUpdate = null;
   var onStatusChange = null;
   var onAuthError = null;
+  var onUndoChange = null;
 
   var queue = loadQueue();
+  var undoStack = [];
+  var MAX_UNDO = 20;
   var debounceTimer = null;
   var refreshTimer = null;
   var isFlushing = false;
   var lastSyncedLabel = '';
+
+  function notifyUndoChange() {
+    if (onUndoChange) {
+      onUndoChange(undoStack.length > 0, undoStack.length ? undoStack[undoStack.length - 1].label : '');
+    }
+  }
 
   function loadQueue() {
     try {
@@ -73,7 +82,8 @@
   function ensureBuckets(st) {
     if (!st.salud) st.salud = { perfiles: [], antecedentes: [], estudios: [], medicaciones: [], tomas: [] };
     if (!st.agenda) st.agenda = { tareas: [], eventos: [] };
-    if (!st.listas) st.listas = { listas: [], items: [] };
+    if (!st.listas) st.listas = { listas: [], items: [], catalogo: [] };
+    if (!st.listas.catalogo) st.listas.catalogo = [];
     if (!st.comidas) st.comidas = { menus: [], plan: [] };
     if (!st.mantenimiento) st.mantenimiento = { activos: [], mantenimientos: [] };
     if (!st.gastos) st.gastos = { gastos: [] };
@@ -89,6 +99,275 @@
     } else {
       arr.push(obj);
     }
+  }
+
+  function upsertLocalCatalogo(st, texto, categoria) {
+    var clean = String(texto || '').trim();
+    if (!clean) return;
+    if (!st.listas.catalogo) st.listas.catalogo = [];
+    var key = clean.toLowerCase();
+    var cat = String(categoria || '').trim();
+    var idx = st.listas.catalogo.findIndex(function (c) {
+      return String(c.texto || '').trim().toLowerCase() === key;
+    });
+    if (idx !== -1) {
+      st.listas.catalogo[idx] = Object.assign({}, st.listas.catalogo[idx], {
+        texto: clean,
+        categoria: cat || String(st.listas.catalogo[idx].categoria || '').trim(),
+        usos: (Number(st.listas.catalogo[idx].usos) || 1) + 1,
+        actualizado_en: new Date().toISOString(),
+        activo: true
+      });
+    } else {
+      st.listas.catalogo.push({
+        id: U.uid('cat'),
+        texto: clean,
+        categoria: cat,
+        usos: 1,
+        actualizado_en: new Date().toISOString(),
+        activo: true
+      });
+    }
+  }
+
+  function buildUndoEntry(st, action, p) {
+    if (!st) return null;
+    if (p && ((p.archivo && p.archivo.base64) || (p.foto_perfil && p.foto_perfil.base64))) return null;
+    ensureBuckets(st);
+    function clone(o) { return JSON.parse(JSON.stringify(o)); }
+
+    switch (action) {
+      case 'salud_setToma': {
+        if (p.es_eventual) {
+          return { label: 'toma eventual', inverseOps: [{ action: 'salud_deleteToma', payload: { id: p.id } }] };
+        }
+        var prevToma = st.salud.tomas.find(function (t) {
+          return !t.es_eventual && t.medicacion_id === p.medicacion_id && t.clave_dosis === p.clave_dosis;
+        });
+        return {
+          label: 'toma de medicación',
+          inverseOps: [{
+            action: 'salud_setToma',
+            payload: prevToma
+              ? Object.assign(clone(prevToma), { es_eventual: false })
+              : {
+                  perfil_id: p.perfil_id,
+                  medicacion_id: p.medicacion_id,
+                  clave_dosis: p.clave_dosis,
+                  medicamento_nombre: p.medicamento_nombre,
+                  dosis: p.dosis,
+                  fecha: p.fecha,
+                  hora_programada: p.hora_programada,
+                  hora_real: '',
+                  estado: 'pending',
+                  es_eventual: false
+                }
+          }]
+        };
+      }
+      case 'salud_deleteToma': {
+        var delToma = st.salud.tomas.find(function (t) { return t.id === p.id; });
+        if (!delToma || !delToma.es_eventual) return null;
+        return { label: 'quitar toma eventual', inverseOps: [{ action: 'salud_setToma', payload: Object.assign(clone(delToma), { es_eventual: true }) }] };
+      }
+      case 'salud_saveMedicacion': {
+        var prevMed = !p._isNew ? st.salud.medicaciones.find(function (x) { return x.id === p.id; }) : null;
+        if (p._isNew || !prevMed) {
+          return { label: 'agregar medicación', inverseOps: [{ action: 'salud_deleteMedicacion', payload: { id: p.id } }] };
+        }
+        return { label: 'editar medicación', inverseOps: [{ action: 'salud_saveMedicacion', payload: Object.assign(clone(prevMed), { _isNew: false }) }] };
+      }
+      case 'salud_archiveMedicacion': {
+        var archMed = st.salud.medicaciones.find(function (x) { return x.id === p.id; });
+        if (!archMed) return null;
+        return { label: archMed.archivado ? 'reactivar medicación' : 'finalizar medicación', inverseOps: [{ action: 'salud_archiveMedicacion', payload: { id: p.id, archivado: Boolean(archMed.archivado) } }] };
+      }
+      case 'salud_deleteMedicacion': {
+        var dMed = st.salud.medicaciones.find(function (x) { return x.id === p.id; });
+        if (!dMed) return null;
+        return { label: 'eliminar medicación', inverseOps: [{ action: 'salud_saveMedicacion', payload: Object.assign(clone(dMed), { _isNew: false }) }] };
+      }
+      case 'salud_saveAntecedente': {
+        var prevAnt = !p._isNew ? st.salud.antecedentes.find(function (x) { return x.id === p.id; }) : null;
+        if (p._isNew || !prevAnt) {
+          return { label: 'agregar antecedente', inverseOps: [{ action: 'salud_deleteAntecedente', payload: { id: p.id } }] };
+        }
+        return { label: 'editar antecedente', inverseOps: [{ action: 'salud_saveAntecedente', payload: Object.assign(clone(prevAnt), { _isNew: false }) }] };
+      }
+      case 'salud_deleteAntecedente': {
+        var dAnt = st.salud.antecedentes.find(function (x) { return x.id === p.id; });
+        if (!dAnt) return null;
+        return { label: 'eliminar antecedente', inverseOps: [{ action: 'salud_saveAntecedente', payload: Object.assign(clone(dAnt), { _isNew: false }) }] };
+      }
+      case 'salud_saveEstudio': {
+        var prevEst = !p._isNew ? st.salud.estudios.find(function (x) { return x.id === p.id; }) : null;
+        if (p._isNew || !prevEst) {
+          return { label: 'agregar estudio/doc', inverseOps: [{ action: 'salud_deleteEstudio', payload: { id: p.id } }] };
+        }
+        return { label: 'editar estudio/doc', inverseOps: [{ action: 'salud_saveEstudio', payload: Object.assign(clone(prevEst), { _isNew: false }) }] };
+      }
+      case 'salud_deleteEstudio': {
+        var dEst = st.salud.estudios.find(function (x) { return x.id === p.id; });
+        if (!dEst || dEst.archivo_id) return null;
+        return { label: 'eliminar estudio/doc', inverseOps: [{ action: 'salud_saveEstudio', payload: Object.assign(clone(dEst), { _isNew: false }) }] };
+      }
+      case 'tareas_save': {
+        var prevTar = !p._isNew ? st.agenda.tareas.find(function (x) { return x.id === p.id; }) : null;
+        if (p._isNew || !prevTar) {
+          return { label: 'nueva tarea', inverseOps: [{ action: 'tareas_delete', payload: { id: p.id } }] };
+        }
+        return { label: 'editar tarea', inverseOps: [{ action: 'tareas_save', payload: Object.assign(clone(prevTar), { _isNew: false }) }] };
+      }
+      case 'tareas_setEstado': {
+        var stTar = st.agenda.tareas.find(function (x) { return x.id === p.id; });
+        if (!stTar) return null;
+        return { label: 'estado de tarea', inverseOps: [{ action: 'tareas_setEstado', payload: { id: p.id, estado: stTar.estado } }] };
+      }
+      case 'tareas_delete': {
+        var dTar = st.agenda.tareas.find(function (x) { return x.id === p.id; });
+        if (!dTar) return null;
+        return { label: 'eliminar tarea', inverseOps: [{ action: 'tareas_save', payload: Object.assign(clone(dTar), { _isNew: false }) }] };
+      }
+      case 'eventos_save': {
+        var prevEv = !p._isNew ? st.agenda.eventos.find(function (x) { return x.id === p.id; }) : null;
+        if (p._isNew || !prevEv) {
+          return { label: 'nuevo evento', inverseOps: [{ action: 'eventos_delete', payload: { id: p.id } }] };
+        }
+        return { label: 'editar evento', inverseOps: [{ action: 'eventos_save', payload: Object.assign(clone(prevEv), { _isNew: false }) }] };
+      }
+      case 'eventos_delete': {
+        var dEv = st.agenda.eventos.find(function (x) { return x.id === p.id; });
+        if (!dEv) return null;
+        return { label: 'eliminar evento', inverseOps: [{ action: 'eventos_save', payload: Object.assign(clone(dEv), { _isNew: false }) }] };
+      }
+      case 'listas_saveItem': {
+        var prevLi = !p._isNew ? st.listas.items.find(function (x) { return x.id === p.id; }) : null;
+        if (p._isNew || !prevLi) {
+          return { label: 'agregar "' + p.texto + '"', inverseOps: [{ action: 'listas_deleteItem', payload: { id: p.id } }] };
+        }
+        return { label: 'editar "' + prevLi.texto + '"', inverseOps: [{ action: 'listas_saveItem', payload: Object.assign(clone(prevLi), { _isNew: false }) }] };
+      }
+      case 'listas_toggleItem': {
+        var tLi = st.listas.items.find(function (x) { return x.id === p.id; });
+        if (!tLi) return null;
+        return { label: 'marcar "' + tLi.texto + '"', inverseOps: [{ action: 'listas_toggleItem', payload: { id: p.id, completado: Boolean(tLi.completado) } }] };
+      }
+      case 'listas_toggleFrecuente': {
+        var fLi = st.listas.items.find(function (x) { return x.id === p.id; });
+        if (!fLi) return null;
+        return { label: 'frecuente "' + fLi.texto + '"', inverseOps: [{ action: 'listas_toggleFrecuente', payload: { id: p.id, frecuente: Boolean(fLi.frecuente) } }] };
+      }
+      case 'listas_deleteItem': {
+        var dLi = st.listas.items.find(function (x) { return x.id === p.id; });
+        if (!dLi) return null;
+        return { label: 'eliminar "' + dLi.texto + '"', inverseOps: [{ action: 'listas_saveItem', payload: Object.assign(clone(dLi), { _isNew: false }) }] };
+      }
+      case 'listas_clearCompleted': {
+        var cleared = st.listas.items.filter(function (x) { return x.lista_id === p.lista_id && x.completado; });
+        if (!cleared.length) return null;
+        return {
+          label: 'limpiar tachados',
+          inverseOps: cleared.map(function (it) {
+            return { action: 'listas_saveItem', payload: Object.assign(clone(it), { _isNew: false, completado: true }) };
+          })
+        };
+      }
+      case 'listas_save': {
+        var prevL = !p._isNew ? st.listas.listas.find(function (x) { return x.id === p.id; }) : null;
+        if (p._isNew || !prevL) {
+          return { label: 'nueva lista', inverseOps: [{ action: 'listas_delete', payload: { id: p.id } }] };
+        }
+        return { label: 'editar lista', inverseOps: [{ action: 'listas_save', payload: Object.assign(clone(prevL), { _isNew: false }) }] };
+      }
+      case 'listas_delete': {
+        var dL = st.listas.listas.find(function (x) { return x.id === p.id; });
+        if (!dL) return null;
+        var lItems = st.listas.items.filter(function (x) { return x.lista_id === p.id; });
+        var ops = [{ action: 'listas_save', payload: Object.assign(clone(dL), { _isNew: false }) }];
+        lItems.forEach(function (it) {
+          ops.push({ action: 'listas_saveItem', payload: Object.assign(clone(it), { _isNew: false }) });
+        });
+        return { label: 'eliminar lista "' + dL.nombre + '"', inverseOps: ops };
+      }
+      case 'comidas_saveMenu': {
+        var prevMn = !p._isNew ? st.comidas.menus.find(function (x) { return x.id === p.id; }) : null;
+        if (p._isNew || !prevMn) {
+          return { label: 'nuevo menú', inverseOps: [{ action: 'comidas_deleteMenu', payload: { id: p.id } }] };
+        }
+        return { label: 'editar menú', inverseOps: [{ action: 'comidas_saveMenu', payload: Object.assign(clone(prevMn), { _isNew: false }) }] };
+      }
+      case 'comidas_deleteMenu': {
+        var dMn = st.comidas.menus.find(function (x) { return x.id === p.id; });
+        if (!dMn) return null;
+        return { label: 'eliminar menú', inverseOps: [{ action: 'comidas_saveMenu', payload: Object.assign(clone(dMn), { _isNew: false }) }] };
+      }
+      case 'comidas_setPlanSlot': {
+        var sid = 'cp_' + p.semana_inicio + '_d' + p.dia_semana + '_' + String(p.momento || '').toLowerCase().replace(/[^a-z]/g, '');
+        var prevSlot = st.comidas.plan.find(function (x) { return x.id === sid; });
+        return {
+          label: 'plan de comidas',
+          inverseOps: [{
+            action: 'comidas_setPlanSlot',
+            payload: prevSlot
+              ? clone(prevSlot)
+              : { semana_inicio: p.semana_inicio, dia_semana: p.dia_semana, momento: p.momento, menu_id: '', menu_nombre: '', notas: '' }
+          }]
+        };
+      }
+      case 'comidas_savePlanBatch': {
+        var batchInv = (p.slots || []).map(function (s) {
+          var bSid = 'cp_' + s.semana_inicio + '_d' + s.dia_semana + '_' + String(s.momento || '').toLowerCase().replace(/[^a-z]/g, '');
+          var prevB = st.comidas.plan.find(function (x) { return x.id === bSid; });
+          return prevB
+            ? clone(prevB)
+            : { semana_inicio: s.semana_inicio, dia_semana: s.dia_semana, momento: s.momento, menu_id: '', menu_nombre: '', notas: '' };
+        });
+        if (!batchInv.length) return null;
+        return { label: 'completar semana de comidas', inverseOps: [{ action: 'comidas_savePlanBatch', payload: { slots: batchInv } }] };
+      }
+      case 'manto_saveActivo': {
+        var prevAct = !p._isNew ? st.mantenimiento.activos.find(function (x) { return x.id === p.id; }) : null;
+        if (p._isNew || !prevAct) {
+          return { label: 'nuevo vehículo/equipo', inverseOps: [{ action: 'manto_deleteActivo', payload: { id: p.id } }] };
+        }
+        return { label: 'editar vehículo/equipo', inverseOps: [{ action: 'manto_saveActivo', payload: Object.assign(clone(prevAct), { _isNew: false }) }] };
+      }
+      case 'manto_deleteActivo': {
+        var dAct = st.mantenimiento.activos.find(function (x) { return x.id === p.id; });
+        if (!dAct) return null;
+        return { label: 'eliminar vehículo/equipo', inverseOps: [{ action: 'manto_saveActivo', payload: Object.assign(clone(dAct), { _isNew: false }) }] };
+      }
+      case 'manto_saveMantenimiento': {
+        var prevMnt = !p._isNew ? st.mantenimiento.mantenimientos.find(function (x) { return x.id === p.id; }) : null;
+        if (p._isNew || !prevMnt) {
+          return { label: 'nuevo mantenimiento', inverseOps: [{ action: 'manto_deleteMantenimiento', payload: { id: p.id } }] };
+        }
+        return { label: 'editar mantenimiento', inverseOps: [{ action: 'manto_saveMantenimiento', payload: Object.assign(clone(prevMnt), { _isNew: false }) }] };
+      }
+      case 'manto_deleteMantenimiento': {
+        var dMnt = st.mantenimiento.mantenimientos.find(function (x) { return x.id === p.id; });
+        if (!dMnt) return null;
+        return { label: 'eliminar mantenimiento', inverseOps: [{ action: 'manto_saveMantenimiento', payload: Object.assign(clone(dMnt), { _isNew: false }) }] };
+      }
+      case 'gastos_save': {
+        var prevG = !p._isNew ? st.gastos.gastos.find(function (x) { return x.id === p.id; }) : null;
+        if (p._isNew || !prevG) {
+          return { label: 'nuevo gasto', inverseOps: [{ action: 'gastos_delete', payload: { id: p.id } }] };
+        }
+        return { label: 'editar gasto', inverseOps: [{ action: 'gastos_save', payload: Object.assign(clone(prevG), { _isNew: false }) }] };
+      }
+      case 'gastos_toggleEstado': {
+        var tgG = st.gastos.gastos.find(function (x) { return x.id === p.id; });
+        if (!tgG) return null;
+        return { label: 'estado de gasto', inverseOps: [{ action: 'gastos_toggleEstado', payload: { id: p.id, estado: tgG.estado } }] };
+      }
+      case 'gastos_delete': {
+        var dG = st.gastos.gastos.find(function (x) { return x.id === p.id; });
+        if (!dG) return null;
+        return { label: 'eliminar gasto', inverseOps: [{ action: 'gastos_save', payload: Object.assign(clone(dG), { _isNew: false }) }] };
+      }
+    }
+    return null;
   }
 
   /**
@@ -222,6 +501,9 @@
           cantidad: '', categoria: '', completado: false, frecuente: false,
           creado_por: me, actualizado_en: nowIso, activo: true
         }, p));
+        if (p._isNew || p._updateCatalog) {
+          upsertLocalCatalogo(st, p.texto, p.categoria);
+        }
         break;
       case 'listas_toggleItem': {
         var li = st.listas.items.find(function (x) { return x.id === p.id; });
@@ -243,18 +525,28 @@
         break;
       case 'listas_addBatchItems': {
         var seen = {};
+        var catByText = {};
+        (st.listas.catalogo || []).forEach(function (c) {
+          if (c.texto) catByText[String(c.texto).trim().toLowerCase()] = String(c.categoria || '').trim();
+        });
         st.listas.items.forEach(function (x) {
           if (x.lista_id === p.lista_id && !x.completado) seen[String(x.texto || '').toLowerCase()] = true;
         });
         (p.textos || []).forEach(function (raw) {
           var clean = String(raw || '').trim();
-          if (!clean || seen[clean.toLowerCase()]) return;
-          seen[clean.toLowerCase()] = true;
+          var low = clean.toLowerCase();
+          if (!clean || seen[low]) return;
+          seen[low] = true;
+          var cat = catByText[low] || 'Comidas';
           st.listas.items.push({
             id: U.uid('item'), lista_id: p.lista_id, texto: clean, cantidad: '',
-            categoria: 'Comidas', completado: false, frecuente: false,
+            categoria: cat, completado: false, frecuente: false,
             creado_por: me, actualizado_en: nowIso, activo: true
           });
+          if (!Object.prototype.hasOwnProperty.call(catByText, low)) {
+            upsertLocalCatalogo(st, clean, 'Comidas');
+            catByText[low] = 'Comidas';
+          }
         });
         break;
       }
@@ -382,9 +674,17 @@
     var cleanPayload = Object.assign({}, payload || {});
     var isImmediate = needsImmediateSync(action, cleanPayload, opts);
 
-    // 1. Aplicar optimista en memoria + caché local (0 ms)
+    // 1. Registrar operación inversa para Deshacer + aplicar optimista en memoria + caché local (0 ms)
     var st = getState ? getState() : null;
     if (st && !opts.skipLocal) {
+      if (!opts.skipUndo) {
+        var undoEntry = buildUndoEntry(st, action, cleanPayload);
+        if (undoEntry && undoEntry.inverseOps && undoEntry.inverseOps.length) {
+          undoStack.push(undoEntry);
+          if (undoStack.length > MAX_UNDO) undoStack.shift();
+          notifyUndoChange();
+        }
+      }
       applyLocalMutation(st, action, cleanPayload);
       try { U.safeSet(U.CACHE_KEY, JSON.stringify(st)); } catch (e) {}
       if (onLocalUpdate) onLocalUpdate();
@@ -490,12 +790,37 @@
     }, AUTO_REFRESH_MS);
   }
 
+  function canUndo() {
+    return undoStack.length > 0;
+  }
+
+  function getUndoLabel() {
+    return undoStack.length ? undoStack[undoStack.length - 1].label : '';
+  }
+
+  function clearUndo() {
+    undoStack = [];
+    notifyUndoChange();
+  }
+
+  function undo() {
+    if (!undoStack.length) return { ok: false, label: '' };
+    var entry = undoStack.pop();
+    entry.inverseOps.forEach(function (op) {
+      mutate(op.action, op.payload, { skipUndo: true });
+    });
+    notifyUndoChange();
+    return { ok: true, label: entry.label };
+  }
+
   function init(opts) {
     getState = opts.getState;
     setState = opts.setState;
     onLocalUpdate = opts.onLocalUpdate;
     onStatusChange = opts.onStatusChange;
     onAuthError = opts.onAuthError;
+    onUndoChange = opts.onUndoChange || null;
+    notifyUndoChange();
 
     window.addEventListener('online', function () {
       flushNow(true);
@@ -520,6 +845,10 @@
     mutate: mutate,
     flushNow: flushNow,
     getPendingCount: getPendingCount,
-    applyLocalMutation: applyLocalMutation
+    applyLocalMutation: applyLocalMutation,
+    canUndo: canUndo,
+    getUndoLabel: getUndoLabel,
+    clearUndo: clearUndo,
+    undo: undo
   };
 })();

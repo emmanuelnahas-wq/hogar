@@ -10,12 +10,110 @@
   var UI = window.HogarUI;
 
   var ACTIVE_LIST_KEY = 'hogar_active_lista_v1';
+  var DEFAULT_ITEM_TYPES = [
+    'Almacén', 'Lácteos', 'Verdulería', 'Carnicería', 'Panadería',
+    'Bebidas', 'Limpieza', 'Higiene', 'Farmacia', 'Ferretería',
+    'Mascotas', 'Hogar', 'Comidas', 'Otros'
+  ];
   var getState = null;
   var activeListId = U.safeGet(ACTIVE_LIST_KEY) || '';
 
   function getListasData() {
     var st = getState ? getState() : null;
-    return (st && st.listas) || { listas: [], items: [] };
+    return (st && st.listas) || { listas: [], items: [], catalogo: [] };
+  }
+
+  function getMergedCatalog() {
+    var data = getListasData();
+    var map = {};
+    function register(texto, cat, usos) {
+      var clean = String(texto || '').trim();
+      if (!clean) return;
+      var low = clean.toLowerCase();
+      var cleanCat = String(cat || '').trim();
+      var u = Number(usos) || 1;
+      if (!map[low]) {
+        map[low] = { texto: clean, categoria: cleanCat, usos: u };
+      } else {
+        if (cleanCat && (!map[low].categoria || map[low].categoria === 'Otros')) {
+          map[low].categoria = cleanCat;
+        }
+        map[low].usos = Math.max(map[low].usos, u);
+      }
+    }
+    (data.catalogo || []).forEach(function (c) { register(c.texto, c.categoria, c.usos); });
+    (data.items || []).forEach(function (it) { register(it.texto, it.categoria, 1); });
+    return Object.keys(map).map(function (k) { return map[k]; }).sort(function (a, b) {
+      if (b.usos !== a.usos) return b.usos - a.usos;
+      return a.texto.localeCompare(b.texto, 'es');
+    });
+  }
+
+  function getAllTypesList() {
+    var seen = {};
+    var out = [];
+    function push(t) {
+      var clean = String(t || '').trim();
+      if (!clean) return;
+      var low = clean.toLowerCase();
+      if (!seen[low]) { seen[low] = true; out.push(clean); }
+    }
+    DEFAULT_ITEM_TYPES.forEach(push);
+    getMergedCatalog().forEach(function (c) { push(c.categoria); });
+    return out;
+  }
+
+  function populateCategorySelects() {
+    var types = getAllTypesList();
+    var quickSel = U.byId('listaQuickCat');
+    if (quickSel) {
+      var prev = quickSel.value;
+      quickSel.innerHTML = '<option value="">Tipo (auto / Otros)</option>' + types.map(function (t) {
+        return '<option value="' + U.escapeHtml(t) + '">' + U.escapeHtml(t) + '</option>';
+      }).join('');
+      if (prev) quickSel.value = prev;
+    }
+    var editSel = U.byId('liEditCat');
+    if (editSel) {
+      var prevE = editSel.value;
+      editSel.innerHTML = types.map(function (t) {
+        return '<option value="' + U.escapeHtml(t) + '">' + U.escapeHtml(t) + '</option>';
+      }).join('');
+      if (prevE) editSel.value = prevE;
+    }
+  }
+
+  function renderCatalogSuggestions(query) {
+    var box = U.byId('listaCatalogSuggestions');
+    if (!box) return;
+    var q = String(query || '').trim().toLowerCase();
+    if (!q) {
+      box.classList.add('hidden');
+      box.innerHTML = '';
+      return;
+    }
+    var active = getActiveList();
+    var pendingLower = {};
+    if (active) {
+      getListasData().items.forEach(function (it) {
+        if (it.lista_id === active.id && !it.completado) pendingLower[String(it.texto || '').toLowerCase()] = true;
+      });
+    }
+    var matches = getMergedCatalog().filter(function (c) {
+      var low = c.texto.toLowerCase();
+      return !pendingLower[low] && low.indexOf(q) !== -1;
+    }).slice(0, 6);
+
+    if (!matches.length) {
+      box.classList.add('hidden');
+      box.innerHTML = '';
+      return;
+    }
+    box.classList.remove('hidden');
+    box.innerHTML = matches.map(function (c) {
+      var label = c.texto + (c.categoria ? ' · ' + c.categoria : '');
+      return '<button type="button" class="chip-btn" data-lista-action="add-cat-item" data-text="' + U.escapeHtml(c.texto) + '" data-cat="' + U.escapeHtml(c.categoria || '') + '">+ ' + U.escapeHtml(label) + '</button>';
+    }).join('');
   }
 
   function getUsuarios() {
@@ -81,6 +179,7 @@
   }
 
   function render() {
+    populateCategorySelects();
     var data = getListasData();
     var listas = data.listas.slice().sort(function (a, b) {
       return (Number(a.orden) || 99) - (Number(b.orden) || 99);
@@ -133,14 +232,15 @@
 
     function rowHTML(it) {
       var qtyDisplay = it.cantidad ? String(it.cantidad) : '1';
+      var catLabel = String(it.categoria || 'Otros').trim() || 'Otros';
       return (
         '<div class="list-item-row ' + (it.completado ? 'completed' : '') + '">' +
           '<button type="button" class="list-check-btn ' + (it.completado ? 'checked' : '') + '" data-lista-action="toggle-item" data-id="' + U.escapeHtml(it.id) + '" data-val="' + (it.completado ? '0' : '1') + '" aria-label="Marcar">' +
             (it.completado ? '✓' : '') +
           '</button>' +
-          '<div class="list-item-body" data-lista-action="toggle-item" data-id="' + U.escapeHtml(it.id) + '" data-val="' + (it.completado ? '0' : '1') + '">' +
-            '<div class="list-item-text">' + U.escapeHtml(it.texto) + '</div>' +
-            (it.categoria ? '<div class="text-muted" style="font-size:0.74rem">' + U.escapeHtml(it.categoria) + '</div>' : '') +
+          '<div class="list-item-body">' +
+            '<div class="list-item-text" data-lista-action="toggle-item" data-id="' + U.escapeHtml(it.id) + '" data-val="' + (it.completado ? '0' : '1') + '">' + U.escapeHtml(it.texto) + '</div>' +
+            '<button type="button" class="item-cat-link" data-lista-action="edit-item" data-id="' + U.escapeHtml(it.id) + '">🏷️ ' + U.escapeHtml(catLabel) + ' · Editar</button>' +
           '</div>' +
           (!it.completado
             ? '<div class="qty-stepper">' +
@@ -157,8 +257,33 @@
       );
     }
 
+    // Subagrupar pendientes por tipo / categoría
+    var groups = {};
+    pending.forEach(function (it) {
+      var cat = String(it.categoria || '').trim() || 'Otros';
+      if (!groups[cat]) groups[cat] = [];
+      groups[cat].push(it);
+    });
+    var groupNames = Object.keys(groups).sort(function (a, b) {
+      var aLast = a.toLowerCase() === 'otros' || a.toLowerCase() === 'sin clasificar';
+      var bLast = b.toLowerCase() === 'otros' || b.toLowerCase() === 'sin clasificar';
+      if (aLast && !bLast) return 1;
+      if (!aLast && bLast) return -1;
+      return a.localeCompare(b, 'es');
+    });
+
     U.byId('listasPendingBox').innerHTML = pending.length
-      ? pending.map(rowHTML).join('')
+      ? groupNames.map(function (cat) {
+          var arr = groups[cat].slice().sort(function (a, b) {
+            return String(a.texto || '').localeCompare(String(b.texto || ''), 'es');
+          });
+          return (
+            '<div class="list-group">' +
+              '<div class="list-group-header"><span>' + U.escapeHtml(cat) + '</span><span class="badge badge-pending">' + arr.length + '</span></div>' +
+              arr.map(rowHTML).join('') +
+            '</div>'
+          );
+        }).join('')
       : '<div class="empty-state" style="padding:1rem">¡Lista al día! No hay ítems pendientes.</div>';
 
     U.byId('listasDoneWrap').classList.toggle('hidden', done.length === 0);
@@ -166,26 +291,51 @@
     U.byId('listasDoneBox').innerHTML = done.map(rowHTML).join('');
   }
 
-  function addItemQuick(texto, cantidad) {
+  function addItemQuick(texto, cantidad, overrideCat) {
     var active = getActiveList();
     if (!active) { UI.showToast('Primero crea una lista'); return; }
     var clean = String(texto || '').trim();
     if (!clean) return;
     var inputTxt = U.byId('listaQuickText');
     var inputQty = U.byId('listaQuickQty');
+    var inputCat = U.byId('listaQuickCat');
+    var cat = String(overrideCat !== undefined ? overrideCat : (inputCat ? inputCat.value : '')).trim();
+    if (!cat) {
+      var match = getMergedCatalog().find(function (c) {
+        return c.texto.toLowerCase() === clean.toLowerCase();
+      });
+      cat = (match && match.categoria) ? match.categoria : 'Otros';
+    }
     if (inputTxt) { inputTxt.value = ''; inputTxt.focus(); }
     if (inputQty) inputQty.value = '';
+    if (inputCat) inputCat.value = '';
+    renderCatalogSuggestions('');
 
     SYNC.mutate('listas_saveItem', {
       id: U.uid('item'),
       _isNew: true,
+      _updateCatalog: true,
       lista_id: active.id,
       texto: clean,
       cantidad: String(cantidad || '').trim(),
-      categoria: '',
+      categoria: cat,
       completado: false,
       frecuente: false
     });
+  }
+
+  function openEditItemModal(itemId) {
+    var it = getListasData().items.find(function (x) { return x.id === itemId; });
+    if (!it) return;
+    populateCategorySelects();
+    U.byId('liEditId').value = it.id;
+    U.byId('liEditTexto').value = it.texto || '';
+    U.byId('liEditQty').value = it.cantidad || '';
+    var cat = String(it.categoria || 'Otros').trim() || 'Otros';
+    var sel = U.byId('liEditCat');
+    if (sel) sel.value = cat;
+    U.byId('liEditCatCustom').value = '';
+    UI.openModal('listaItemModal');
   }
 
   function addIngredientsToSuper(ingredientsArray) {
@@ -284,6 +434,40 @@
       addItemQuick(U.byId('listaQuickText').value, U.byId('listaQuickQty').value);
     });
 
+    U.byId('listaQuickText').addEventListener('input', function (e) {
+      var val = e.target.value;
+      renderCatalogSuggestions(val);
+      var catSel = U.byId('listaQuickCat');
+      if (catSel && !catSel.value && val.trim()) {
+        var exact = getMergedCatalog().find(function (c) {
+          return c.texto.toLowerCase() === val.trim().toLowerCase();
+        });
+        if (exact && exact.categoria) catSel.value = exact.categoria;
+      }
+    });
+
+    U.byId('listaItemForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var id = U.byId('liEditId').value;
+      var it = getListasData().items.find(function (x) { return x.id === id; });
+      if (!it) return;
+      var customCat = U.byId('liEditCatCustom').value.trim();
+      var finalCat = customCat || U.byId('liEditCat').value || 'Otros';
+      UI.closeModal('listaItemModal');
+      SYNC.mutate('listas_saveItem', {
+        id: it.id,
+        _isNew: false,
+        _updateCatalog: true,
+        lista_id: it.lista_id,
+        texto: U.byId('liEditTexto').value.trim(),
+        cantidad: U.byId('liEditQty').value.trim(),
+        categoria: finalCat,
+        completado: Boolean(it.completado),
+        frecuente: Boolean(it.frecuente)
+      });
+      UI.showToast('Ítem actualizado');
+    });
+
     U.byId('btnListaNew').addEventListener('click', function () { openListaModal(); });
     U.byId('btnListaEdit').addEventListener('click', function () {
       var active = getActiveList();
@@ -378,6 +562,10 @@
         UI.showToast(target.dataset.val === '1' ? 'Agregado a frecuentes ⭐' : 'Quitado de frecuentes');
       } else if (act === 'delete-item') {
         SYNC.mutate('listas_deleteItem', { id: id });
+      } else if (act === 'edit-item') {
+        openEditItemModal(id);
+      } else if (act === 'add-cat-item') {
+        addItemQuick(target.dataset.text, U.byId('listaQuickQty').value, target.dataset.cat);
       } else if (act === 'add-freq') {
         addItemQuick(target.dataset.text, '');
       }
