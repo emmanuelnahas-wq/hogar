@@ -3,12 +3,12 @@
  * Cacheo offline con estrategia network-first para actualizaciones rápidas + soporte Push.
  */
 
-const CACHE_NAME = 'hogar-shell-v15';
+const CACHE_NAME = 'hogar-shell-v16';
 const APP_SHELL = [
   './',
   './index.html',
   './manifest.json',
-  './css/styles.css',
+  './css/styles.css?v=2.12',
   './icons/favicon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',
