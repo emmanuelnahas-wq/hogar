@@ -232,15 +232,13 @@
 
     function rowHTML(it) {
       var qtyDisplay = it.cantidad ? String(it.cantidad) : '1';
-      var catLabel = String(it.categoria || 'Otros').trim() || 'Otros';
       return (
         '<div class="list-item-row ' + (it.completado ? 'completed' : '') + '">' +
           '<button type="button" class="list-check-btn ' + (it.completado ? 'checked' : '') + '" data-lista-action="toggle-item" data-id="' + U.escapeHtml(it.id) + '" data-val="' + (it.completado ? '0' : '1') + '" aria-label="Marcar">' +
             (it.completado ? '✓' : '') +
           '</button>' +
-          '<div class="list-item-body">' +
-            '<div class="list-item-text" data-lista-action="toggle-item" data-id="' + U.escapeHtml(it.id) + '" data-val="' + (it.completado ? '0' : '1') + '">' + U.escapeHtml(it.texto) + '</div>' +
-            '<button type="button" class="item-cat-link" data-lista-action="edit-item" data-id="' + U.escapeHtml(it.id) + '">🏷️ ' + U.escapeHtml(catLabel) + ' · Editar</button>' +
+          '<div class="list-item-body" data-lista-action="toggle-item" data-id="' + U.escapeHtml(it.id) + '" data-val="' + (it.completado ? '0' : '1') + '">' +
+            '<div class="list-item-text">' + U.escapeHtml(it.texto) + '</div>' +
           '</div>' +
           (!it.completado
             ? '<div class="qty-stepper">' +
@@ -249,10 +247,11 @@
                 '<button type="button" class="qty-btn" data-lista-action="qty-inc" data-id="' + U.escapeHtml(it.id) + '" aria-label="Sumar">+</button>' +
               '</div>'
             : (it.cantidad ? '<span class="badge badge-archived">' + U.escapeHtml(it.cantidad) + '</span>' : '')) +
-          '<button type="button" class="icon-btn" style="min-width:32px;min-height:32px;border-color:transparent;background:transparent" data-lista-action="toggle-freq" data-id="' + U.escapeHtml(it.id) + '" data-val="' + (it.frecuente ? '0' : '1') + '" title="Frecuente">' +
+          '<button type="button" class="icon-btn list-row-icon" data-lista-action="toggle-freq" data-id="' + U.escapeHtml(it.id) + '" data-val="' + (it.frecuente ? '0' : '1') + '" title="Frecuente">' +
             (it.frecuente ? '⭐' : '☆') +
           '</button>' +
-          '<button type="button" class="icon-btn" style="min-width:30px;min-height:30px;border-color:transparent;background:transparent;color:var(--danger)" data-lista-action="delete-item" data-id="' + U.escapeHtml(it.id) + '" title="Eliminar">&times;</button>' +
+          '<button type="button" class="icon-btn list-row-icon" data-lista-action="edit-item" data-id="' + U.escapeHtml(it.id) + '" title="Editar ítem" aria-label="Editar">✏️</button>' +
+          '<button type="button" class="icon-btn list-row-icon danger" data-lista-action="delete-item" data-id="' + U.escapeHtml(it.id) + '" title="Eliminar">&times;</button>' +
         '</div>'
       );
     }

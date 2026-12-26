@@ -73,19 +73,19 @@
       if (a.seguro_vence) {
         var ds = U.daysUntil(a.seguro_vence);
         if (ds !== null && ds <= 30) {
-          alerts.push({ level: ds < 0 ? 'danger' : 'warn', title: 'Seguro · ' + a.nombre, detail: ds < 0 ? 'Vencido (' + U.formatDateEs(a.seguro_vence) + ')' : 'Vence en ' + ds + ' días' });
+          alerts.push({ date: String(a.seguro_vence).slice(0, 10), level: ds < 0 ? 'danger' : 'warn', title: 'Seguro · ' + a.nombre, detail: ds < 0 ? 'Vencido (' + U.formatDateEs(a.seguro_vence) + ')' : 'Vence en ' + ds + ' días' });
         }
       }
       if (a.vtv_vence) {
         var dv = U.daysUntil(a.vtv_vence);
         if (dv !== null && dv <= 30) {
-          alerts.push({ level: dv < 0 ? 'danger' : 'warn', title: 'VTV · ' + a.nombre, detail: dv < 0 ? 'Vencida (' + U.formatDateEs(a.vtv_vence) + ')' : 'Vence en ' + dv + ' días' });
+          alerts.push({ date: String(a.vtv_vence).slice(0, 10), level: dv < 0 ? 'danger' : 'warn', title: 'VTV · ' + a.nombre, detail: dv < 0 ? 'Vencida (' + U.formatDateEs(a.vtv_vence) + ')' : 'Vence en ' + dv + ' días' });
         }
       }
       data.mantenimientos.filter(function (m) { return m.activo_id === a.id; }).forEach(function (m) {
         var st = getAlertStatus(m.prox_fecha, m.prox_km, a.km_actual);
         if (st.level !== 'ok') {
-          alerts.push({ level: st.level, title: m.titulo + ' · ' + a.nombre, detail: st.text });
+          alerts.push({ date: m.prox_fecha ? String(m.prox_fecha).slice(0, 10) : '', level: st.level, title: m.titulo + ' · ' + a.nombre, detail: st.text });
         }
       });
     });

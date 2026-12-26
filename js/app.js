@@ -306,72 +306,144 @@
       }).join('');
     }
 
-    // Mis tareas y eventos del día (con tilde para realizar/deshacer)
-    var agHtml = '';
+    // Helpers de agrupación sutil por días
     var todayISO = U.getTodayISO();
+    function shiftISO(baseIso, deltaDays) {
+      var d = U.fromISO(baseIso);
+      d.setDate(d.getDate() + deltaDays);
+      return U.toISO(d);
+    }
+    var tomorrowISO = shiftISO(todayISO, 1);
+    var yesterdayISO = shiftISO(todayISO, -1);
+    function formatHoyDayLabel(iso) {
+      if (!iso) return 'Sin fecha';
+      var dObj = U.fromISO(iso);
+      var shortDate = dObj.toLocaleDateString('es-AR', { day: 'numeric', month: 'short' }).replace(/\./g, '');
+      if (iso === todayISO) return 'Hoy · ' + shortDate;
+      if (iso === tomorrowISO) return 'Mañana · ' + shortDate;
+      if (iso === yesterdayISO) return 'Ayer · ' + shortDate;
+      return dObj.toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '');
+    }
+    function renderHoyGroupedList(groups) {
+      return groups.filter(function (g) { return g.items && g.items.length > 0; }).map(function (g) {
+        return '<div class="hoy-day-divider' + (g.cls ? ' ' + g.cls : '') + '">' + U.escapeHtml(g.label) + '</div>' + g.items.join('');
+      }).join('');
+    }
+
+    // Mis tareas y eventos (1 semana + todas las tareas no realizadas agrupadas por días)
+    var agGroups = [];
     if (hasAccess('agenda')) {
+      var weekEndISO = aSummary.weekEnd || shiftISO(todayISO, 7);
+      var overdueTasks = [];
+      var dayBuckets = {};
+      var laterTasks = [];
+      var noDateTasks = [];
+      var doneTodayTasks = [];
+
+      function pushBucket(key, html) {
+        if (!dayBuckets[key]) dayBuckets[key] = [];
+        dayBuckets[key].push(html);
+      }
+
       aSummary.misTareas.forEach(function (t) {
         var isDone = t.estado === 'hecha';
         var nextState = isDone ? 'pendiente' : 'hecha';
         var fl = t.fecha_limite ? String(t.fecha_limite).slice(0, 10) : '';
         var overdue = !isDone && fl && fl < todayISO;
-        var dateTag = fl ? ' <span class="' + (overdue ? 'status-dot-danger' : 'text-muted') + '">(' + (overdue ? 'Vencida ' : '') + U.formatDateEs(fl) + ')</span>' : '';
-        agHtml +=
+        var extraTag = (overdue || fl > weekEndISO) && fl
+          ? ' <span class="' + (overdue ? 'status-dot-danger' : 'text-muted') + '">(' + U.formatDateEs(fl) + ')</span>'
+          : '';
+        var rowHtml =
           '<div class="hoy-agenda-row' + (isDone ? ' done' : '') + '">' +
             '<button type="button" class="hoy-check-btn' + (isDone ? ' checked' : '') + '" data-agenda-action="toggle-tarea" data-id="' + U.escapeHtml(t.id) + '" data-state="' + nextState + '" aria-label="' + (isDone ? 'Marcar pendiente' : 'Marcar realizada') + '">' + (isDone ? '✓' : '') + '</button>' +
-            '<div class="hoy-agenda-text" data-agenda-action="toggle-tarea" data-id="' + U.escapeHtml(t.id) + '" data-state="' + nextState + '"><strong>' + U.escapeHtml(t.titulo) + '</strong>' + dateTag + '</div>' +
+            '<div class="hoy-agenda-text" data-agenda-action="toggle-tarea" data-id="' + U.escapeHtml(t.id) + '" data-state="' + nextState + '"><strong>' + U.escapeHtml(t.titulo) + '</strong>' + extraTag + '</div>' +
           '</div>';
+
+        if (isDone) doneTodayTasks.push(rowHtml);
+        else if (!fl) noDateTasks.push(rowHtml);
+        else if (fl < todayISO) overdueTasks.push(rowHtml);
+        else if (fl <= weekEndISO) pushBucket(fl, rowHtml);
+        else laterTasks.push(rowHtml);
       });
+
       aSummary.proximosEventos.forEach(function (ev) {
-        agHtml +=
+        var fi = String(ev.fecha_inicio || '').slice(0, 10);
+        var bucketKey = fi && fi < todayISO ? todayISO : fi;
+        var meta = [ev.hora_inicio ? U.escapeHtml(ev.hora_inicio) + ' hs' : '', ev.lugar ? U.escapeHtml(ev.lugar) : ''].filter(Boolean).join(' · ');
+        var rowHtml =
           '<div class="hoy-agenda-row">' +
             '<span class="hoy-row-icon">📅</span>' +
-            '<div class="hoy-agenda-text"><strong>' + U.escapeHtml(ev.titulo) + '</strong>' +
-              (ev.hora_inicio || ev.lugar ? ' <span class="text-muted">(' + [ev.hora_inicio ? U.escapeHtml(ev.hora_inicio) + ' hs' : '', ev.lugar ? U.escapeHtml(ev.lugar) : ''].filter(Boolean).join(' · ') + ')</span>' : '') +
-            '</div>' +
+            '<div class="hoy-agenda-text"><strong>' + U.escapeHtml(ev.titulo) + '</strong>' + (meta ? ' <span class="text-muted">(' + meta + ')</span>' : '') + '</div>' +
           '</div>';
+        pushBucket(bucketKey, rowHtml);
       });
+
+      if (overdueTasks.length) agGroups.push({ label: 'Vencidas', cls: 'danger', items: overdueTasks });
+      Object.keys(dayBuckets).sort().forEach(function (iso) {
+        agGroups.push({ label: formatHoyDayLabel(iso), items: dayBuckets[iso] });
+      });
+      if (laterTasks.length) agGroups.push({ label: 'Próximas (> 7 días)', items: laterTasks });
+      if (noDateTasks.length) agGroups.push({ label: 'Sin fecha límite', items: noDateTasks });
+      if (doneTodayTasks.length) agGroups.push({ label: 'Realizadas hoy', items: doneTodayTasks });
     }
-    U.byId('hoyAgendaBody').innerHTML = agHtml || '<div class="text-muted">Sin tareas ni eventos para hoy.</div>';
+    U.byId('hoyAgendaBody').innerHTML = renderHoyGroupedList(agGroups) || '<div class="text-muted">Sin tareas ni eventos pendientes.</div>';
 
-    // Vencimientos próximos (pagos + mantenimiento/seguro/VTV)
-    var vencHtml = '';
-    gAlerts.forEach(function (g) {
-      vencHtml += '<div class="hoy-list-row">💸 <strong>' + U.escapeHtml(g.title) + '</strong> · <span class="' + (g.level === 'danger' ? 'status-dot-danger' : 'status-dot-warn') + '">' + U.escapeHtml(g.detail) + '</span></div>';
+    // Vencimientos próximos (pagos + mantenimiento/seguro/VTV agrupados por día)
+    var vencOverdue = [];
+    var vencByDay = {};
+    var vencByKm = [];
+    function pushVenc(item, icon) {
+      var html = '<div class="hoy-list-row">' + icon + ' <strong>' + U.escapeHtml(item.title) + '</strong> · <span class="' + (item.level === 'danger' ? 'status-dot-danger' : 'status-dot-warn') + '">' + U.escapeHtml(item.detail) + '</span></div>';
+      var d = item.date ? String(item.date).slice(0, 10) : '';
+      if (!d) vencByKm.push(html);
+      else if (d < todayISO) vencOverdue.push(html);
+      else {
+        if (!vencByDay[d]) vencByDay[d] = [];
+        vencByDay[d].push(html);
+      }
+    }
+    gAlerts.forEach(function (g) { pushVenc(g, '💸'); });
+    mAlerts.forEach(function (m) { pushVenc(m, '🚗'); });
+    var vencGroups = [];
+    if (vencOverdue.length) vencGroups.push({ label: 'Vencidos', cls: 'danger', items: vencOverdue });
+    Object.keys(vencByDay).sort().forEach(function (iso) {
+      vencGroups.push({ label: formatHoyDayLabel(iso), items: vencByDay[iso] });
     });
-    mAlerts.forEach(function (m) {
-      vencHtml += '<div class="hoy-list-row">🚗 <strong>' + U.escapeHtml(m.title) + '</strong> · <span class="' + (m.level === 'danger' ? 'status-dot-danger' : 'status-dot-warn') + '">' + U.escapeHtml(m.detail) + '</span></div>';
-    });
-    U.byId('hoyVencimientosBody').innerHTML = vencHtml || '<div class="text-muted">Sin vencimientos cercanos.</div>';
+    if (vencByKm.length) vencGroups.push({ label: 'Por kilometraje', items: vencByKm });
+    U.byId('hoyVencimientosBody').innerHTML = renderHoyGroupedList(vencGroups) || '<div class="text-muted">Sin vencimientos cercanos.</div>';
 
-    // Movimientos recientes (últimos gastos/ingresos)
+    // Movimientos recientes (última semana agrupada por día)
     var movBox = U.byId('hoyMovimientosBody');
     if (movBox) {
       if (!hasAccess('gastos') || !window.GastosModule || !window.GastosModule.getRecentMovements) {
         movBox.innerHTML = '<div class="text-muted">Sin acceso al módulo Gastos.</div>';
       } else {
-        var movs = window.GastosModule.getRecentMovements(25);
-        movBox.innerHTML = movs.length
-          ? movs.map(function (g) {
-              var isIngreso = g.tipo === 'Ingreso';
-              var fecha = g.fecha_pago || g.fecha_vencimiento || '';
-              return (
-                '<div class="hoy-mov-row">' +
-                  '<div class="hoy-mov-left">' +
-                    '<div class="hoy-mov-title">' + (isIngreso ? '📈 ' : '💸 ') + U.escapeHtml(g.concepto) + '</div>' +
-                    '<div class="text-muted" style="font-size:0.75rem">' +
-                      U.escapeHtml(g.categoria || 'Hogar') +
-                      (fecha ? ' · ' + U.formatDateEs(fecha) : '') +
-                      (!isIngreso && g.estado !== 'pagado' ? ' · <span class="badge badge-warning" style="font-size:0.65rem;padding:0.08rem 0.35rem">Pendiente</span>' : '') +
-                    '</div>' +
-                  '</div>' +
-                  '<div class="mov-amount ' + (isIngreso ? 'income' : 'expense') + '">' +
-                    (isIngreso ? '+ ' : '− ') + U.formatCurrency(g.monto, g.moneda) +
-                  '</div>' +
-                '</div>'
-              );
-            }).join('')
-          : '<div class="text-muted">Sin movimientos registrados aún.</div>';
+        var movs = window.GastosModule.getRecentMovements(7);
+        var movByDay = {};
+        movs.forEach(function (g) {
+          var isIngreso = g.tipo === 'Ingreso';
+          var fecha = String(g.fecha_pago || g.fecha_vencimiento || String(g.actualizado_en || '').slice(0, 10) || '').slice(0, 10);
+          var key = fecha || '0000-00-00';
+          if (!movByDay[key]) movByDay[key] = [];
+          movByDay[key].push(
+            '<div class="hoy-mov-row">' +
+              '<div class="hoy-mov-left">' +
+                '<div class="hoy-mov-title">' + (isIngreso ? '📈 ' : '💸 ') + U.escapeHtml(g.concepto) + '</div>' +
+                '<div class="text-muted" style="font-size:0.75rem">' +
+                  U.escapeHtml(g.categoria || 'Hogar') +
+                  (!isIngreso && g.estado !== 'pagado' ? ' · <span class="badge badge-warning" style="font-size:0.65rem;padding:0.08rem 0.35rem">Pendiente</span>' : '') +
+                '</div>' +
+              '</div>' +
+              '<div class="mov-amount ' + (isIngreso ? 'income' : 'expense') + '">' +
+                (isIngreso ? '+ ' : '− ') + U.formatCurrency(g.monto, g.moneda) +
+              '</div>' +
+            '</div>'
+          );
+        });
+        var movGroups = Object.keys(movByDay).sort().reverse().map(function (k) {
+          return { label: k === '0000-00-00' ? 'Sin fecha' : formatHoyDayLabel(k), items: movByDay[k] };
+        });
+        movBox.innerHTML = renderHoyGroupedList(movGroups) || '<div class="text-muted">Sin movimientos registrados en la última semana.</div>';
       }
     }
 

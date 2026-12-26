@@ -61,15 +61,17 @@
     var data = getAgendaData();
     var me = getUserEmail();
     var today = U.getTodayISO();
-    var hoyTareas = data.tareas.filter(function (t) {
+    var endObj = U.fromISO(today);
+    endObj.setDate(endObj.getDate() + 7);
+    var weekEnd = U.toISO(endObj);
+
+    // Todas las tareas no realizadas siempre visibles + las realizadas hoy (para destildar)
+    var misTareas = data.tareas.filter(function (t) {
       var assignedToMe = !t.asignado_a || String(t.asignado_a).toLowerCase() === me;
       if (!assignedToMe) return false;
-      var fl = String(t.fecha_limite || '').slice(0, 10);
+      if (t.estado !== 'hecha') return true;
       var upd = String(t.actualizado_en || '').slice(0, 10);
-      if (fl === today) return true;
-      if (t.estado !== 'hecha' && (!fl || fl < today)) return true;
-      if (t.estado === 'hecha' && upd === today) return true;
-      return false;
+      return upd === today;
     }).sort(function (a, b) {
       var aDone = a.estado === 'hecha' ? 1 : 0;
       var bDone = b.estado === 'hecha' ? 1 : 0;
@@ -77,18 +79,22 @@
       return String(a.fecha_limite || '9999').localeCompare(String(b.fecha_limite || '9999'));
     });
 
-    var hoyEventos = data.eventos.filter(function (ev) {
+    // Eventos dentro de la próxima semana (incluyendo los que siguen vigentes hoy)
+    var weekEventos = data.eventos.filter(function (ev) {
       var fi = String(ev.fecha_inicio || '').slice(0, 10);
       var ff = String(ev.fecha_fin || fi).slice(0, 10);
-      return fi && fi <= today && ff >= today;
+      return fi && fi <= weekEnd && ff >= today;
     }).sort(function (a, b) {
-      return String(a.hora_inicio || '').localeCompare(String(b.hora_inicio || ''));
+      var da = String(a.fecha_inicio || '').slice(0, 10) + (a.hora_inicio || '');
+      var db = String(b.fecha_inicio || '').slice(0, 10) + (b.hora_inicio || '');
+      return da.localeCompare(db);
     });
 
     return {
       totalPendientes: data.tareas.filter(function (t) { return t.estado !== 'hecha'; }).length,
-      misTareas: hoyTareas,
-      proximosEventos: hoyEventos
+      misTareas: misTareas,
+      proximosEventos: weekEventos,
+      weekEnd: weekEnd
     };
   }
 

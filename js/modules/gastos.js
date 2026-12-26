@@ -35,12 +35,13 @@
     return getGastos().filter(function (g) {
       if (g.estado !== 'pendiente' || !g.fecha_vencimiento) return false;
       var d = U.daysUntil(g.fecha_vencimiento);
-      return d !== null && d <= 10;
+      return d !== null && d <= 7;
     }).sort(function (a, b) {
       return String(a.fecha_vencimiento).localeCompare(String(b.fecha_vencimiento));
     }).map(function (g) {
       var d = U.daysUntil(g.fecha_vencimiento);
       return {
+        date: String(g.fecha_vencimiento || '').slice(0, 10),
         level: d < 0 ? 'danger' : 'warn',
         title: g.concepto + ' (' + U.formatCurrency(g.monto, g.moneda) + ')',
         detail: d < 0 ? 'Vencido (' + U.formatDateEs(g.fecha_vencimiento) + ')' : (d === 0 ? 'Vence hoy' : 'Vence en ' + d + 'd'),
@@ -49,14 +50,28 @@
     });
   }
 
-  function getRecentMovements(limit) {
-    var max = limit || 25;
-    return getGastos().slice().sort(function (a, b) {
+  function getRecentMovements(daysBack) {
+    var days = daysBack || 7;
+    var today = U.getTodayISO();
+    var agoObj = U.fromISO(today);
+    agoObj.setDate(agoObj.getDate() - days);
+    var weekAgo = U.toISO(agoObj);
+    var aheadObj = U.fromISO(today);
+    aheadObj.setDate(aheadObj.getDate() + 7);
+    var weekAhead = U.toISO(aheadObj);
+
+    var sorted = getGastos().slice().sort(function (a, b) {
       var da = String(a.fecha_pago || a.fecha_vencimiento || String(a.actualizado_en || '').slice(0, 10) || '');
       var db = String(b.fecha_pago || b.fecha_vencimiento || String(b.actualizado_en || '').slice(0, 10) || '');
       if (db !== da) return db.localeCompare(da);
       return String(b.actualizado_en || '').localeCompare(String(a.actualizado_en || ''));
-    }).slice(0, max);
+    });
+
+    var inRange = sorted.filter(function (g) {
+      var d = String(g.fecha_pago || g.fecha_vencimiento || String(g.actualizado_en || '').slice(0, 10) || '').slice(0, 10);
+      return d && d >= weekAgo && d <= weekAhead;
+    });
+    return inRange.length ? inRange.slice(0, 50) : sorted.slice(0, 10);
   }
 
   function render() {
