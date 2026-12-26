@@ -27,6 +27,8 @@
   var antFilterTipo = 'Todos';
   var historiaMode = 'motivo';
   var expandedMotivos = {};
+  var repMotivosPatientId = '';
+  var repSelectedMotivos = {};
   var alarmsEnabled = U.safeGet(ALARM_ENABLED_KEY) === '1';
   var triggeredAlarms = {};
   var currentAlarmDose = null;
@@ -993,6 +995,7 @@
     renderEstudios(patient);
     renderPacientes();
     updatePdfHints();
+    renderHistoriaReportFilters(patient);
     updateAlarmUI();
     checkDueAlarms();
   }
@@ -1312,6 +1315,276 @@
         break;
       }
     }
+  }
+
+  /* =========================================
+     INFORME DE HISTORIA CLÍNICA (PDF / A4)
+     ========================================= */
+  function collectPatientMotivosInfo(patient) {
+    if (!patient) return [];
+    var s = getSaludData();
+    var map = {};
+    var hasGeneral = false;
+    function reg(raw) {
+      var clean = String(raw || '').trim();
+      if (!clean) { hasGeneral = true; return; }
+      var key = clean.toLowerCase();
+      if (!map[key]) map[key] = { key: key, label: clean };
+    }
+    s.antecedentes.forEach(function (a) { if (a.perfil_id === patient.id) reg(a.motivo); });
+    s.medicaciones.forEach(function (m) { if (m.perfil_id === patient.id) reg(m.motivo); });
+    s.estudios.forEach(function (e) {
+      if (e.perfil_id !== patient.id) return;
+      if (EST_TYPES.indexOf(e.tipo || 'Otro') === -1 && !String(e.motivo || '').trim()) return;
+      reg(e.motivo);
+    });
+    var list = Object.keys(map).sort().map(function (k) { return map[k]; });
+    if (hasGeneral) list.push({ key: '__general__', label: 'General (sin motivo)' });
+    return list;
+  }
+
+  function renderHistoriaReportFilters(patient) {
+    var box = U.byId('saludRepMotivosBox');
+    if (!box) return;
+    if (!patient) {
+      box.innerHTML = '<div class="text-muted">Selecciona una persona para elegir motivos.</div>';
+      return;
+    }
+    var list = collectPatientMotivosInfo(patient);
+    if (repMotivosPatientId !== patient.id) {
+      repMotivosPatientId = patient.id;
+      repSelectedMotivos = {};
+      list.forEach(function (m) { repSelectedMotivos[m.key] = true; });
+    } else {
+      list.forEach(function (m) {
+        if (!Object.prototype.hasOwnProperty.call(repSelectedMotivos, m.key)) {
+          repSelectedMotivos[m.key] = true;
+        }
+      });
+    }
+    if (!list.length) {
+      box.innerHTML = '<div class="text-muted">Sin registros clínicos todavía.</div>';
+      return;
+    }
+    box.innerHTML = list.map(function (m) {
+      var chk = repSelectedMotivos[m.key] !== false ? ' checked' : '';
+      return '<label class="check-row"><input type="checkbox" name="saludRepMotivo" value="' + U.escapeHtml(m.key) + '"' + chk + ' /> ' + U.escapeHtml(m.label) + '</label>';
+    }).join('');
+  }
+
+  function rangeOverlaps(startISO, endISO, fromISO, toISO) {
+    if (!fromISO && !toISO) return true;
+    var s = startISO ? String(startISO).slice(0, 10) : '';
+    var e = endISO ? String(endISO).slice(0, 10) : s;
+    if (!s && !e) return true;
+    if (fromISO && e && e < fromISO) return false;
+    if (toISO && s && s > toISO) return false;
+    return true;
+  }
+
+  function buildHistoriaReportHTML() {
+    var patient = getActivePatient();
+    if (!patient) {
+      return '<div class="pr-header"><div><div class="pr-brand">HOGAR · Historia Clínica</div><div class="pr-sub">Sin persona activa</div></div></div>';
+    }
+    var fromISO = (U.byId('saludRepFrom') && U.byId('saludRepFrom').value) || '';
+    var toISO = (U.byId('saludRepTo') && U.byId('saludRepTo').value) || '';
+    var groupByMotivo = !U.byId('saludRepGroupByMotivo') || U.byId('saludRepGroupByMotivo').checked;
+    var selectedKeys = {};
+    var checkedBoxes = document.querySelectorAll('input[name="saludRepMotivo"]:checked');
+    checkedBoxes.forEach(function (cb) { selectedKeys[cb.value] = true; });
+    var hasAnyCheckbox = document.querySelectorAll('input[name="saludRepMotivo"]').length > 0;
+
+    var s = getSaludData();
+    var today = U.getTodayISO();
+    var internaciones = getInternaciones(patient);
+    var intEntriesById = {};
+    var entries = [];
+
+    s.antecedentes.forEach(function (a) {
+      if (a.perfil_id !== patient.id) return;
+      if (a.tipo === 'Internación') {
+        var intEnd = a.fecha_fin || today;
+        if (!rangeOverlaps(a.fecha, intEnd, fromISO, toISO)) return;
+        var intEn = {
+          kind: 'internacion',
+          id: a.id,
+          tipo: 'Internación',
+          titulo: a.titulo,
+          fecha: a.fecha || '',
+          fecha_fin: a.fecha_fin || '',
+          rangoLabel: formatInternacionRange(a),
+          profesional: a.profesional || '',
+          descripcion: a.descripcion || '',
+          motivo: String(a.motivo || '').trim(),
+          linkedMeds: [],
+          linkedEsts: []
+        };
+        intEntriesById[a.id] = intEn;
+        entries.push(intEn);
+      } else {
+        if (!rangeOverlaps(a.fecha, a.fecha, fromISO, toISO)) return;
+        entries.push({
+          kind: 'ant',
+          id: a.id,
+          tipo: a.tipo || 'Registro',
+          titulo: a.titulo,
+          fecha: a.fecha || '',
+          hora: a.hora || '',
+          profesional: a.profesional || '',
+          descripcion: a.descripcion || '',
+          motivo: String(a.motivo || '').trim()
+        });
+      }
+    });
+
+    s.medicaciones.forEach(function (m) {
+      if (m.perfil_id !== patient.id) return;
+      var doses = generateDoses(m);
+      var tomadas = doses.filter(function (d) { return d.status === 'taken'; }).length;
+      var medStart = String(m.fecha_inicio || '').slice(0, 10);
+      var medEnd = m.es_cronico ? '9999-12-31' : (medStart ? U.toISO(new Date(U.fromISO(medStart).getTime() + (Math.max(1, Number(m.dias) || 1) * 24 * 3600 * 1000))) : '');
+      var matchedInt = findInternacionForItem(m, medStart, m.motivo, internaciones);
+      var medEn = {
+        kind: 'med',
+        id: m.id,
+        tipo: 'Medicación',
+        titulo: m.nombre + ' · ' + m.dosis,
+        fecha: medStart,
+        periodo: m.es_cronico ? 'Crónico' : (m.dias + ' día(s)'),
+        tomadas: tomadas,
+        totalIndicadas: doses.length,
+        archivado: Boolean(m.archivado),
+        notas: m.notas || '',
+        motivo: String(m.motivo || '').trim()
+      };
+      if (matchedInt && intEntriesById[matchedInt.id]) {
+        intEntriesById[matchedInt.id].linkedMeds.push(medEn);
+      } else if (rangeOverlaps(medStart, medEnd, fromISO, toISO)) {
+        entries.push(medEn);
+      }
+    });
+
+    s.estudios.forEach(function (e) {
+      if (e.perfil_id !== patient.id) return;
+      var tipo = e.tipo || 'Otro';
+      var estDate = String(e.fecha || '').slice(0, 10);
+      var matchedInt = findInternacionForItem(e, estDate, e.motivo, internaciones);
+      if (!matchedInt && EST_TYPES.indexOf(tipo) === -1 && !String(e.motivo || '').trim()) return;
+      var estEn = {
+        kind: 'est',
+        id: e.id,
+        tipo: 'Estudio',
+        subtipo: tipo,
+        titulo: e.titulo,
+        fecha: estDate,
+        institucion: e.institucion || '',
+        resumen: e.resultado_resumen || '',
+        motivo: String(e.motivo || '').trim()
+      };
+      if (matchedInt && intEntriesById[matchedInt.id]) {
+        intEntriesById[matchedInt.id].linkedEsts.push(estEn);
+      } else if (rangeOverlaps(estDate, estDate, fromISO, toISO)) {
+        entries.push(estEn);
+      }
+    });
+
+    // Filtrar por motivos seleccionados
+    var filtered = entries.filter(function (en) {
+      if (!hasAnyCheckbox) return true;
+      var mk = String(en.motivo || '').trim() ? String(en.motivo).trim().toLowerCase() : '__general__';
+      return Boolean(selectedKeys[mk]);
+    }).sort(function (a, b) {
+      return String(b.fecha || '').localeCompare(String(a.fecha || ''));
+    });
+
+    var rangeTxt = 'Período completo';
+    if (fromISO && toISO) rangeTxt = 'Del ' + U.formatDateEs(fromISO) + ' al ' + U.formatDateEs(toISO);
+    else if (fromISO) rangeTxt = 'Desde ' + U.formatDateEs(fromISO);
+    else if (toISO) rangeTxt = 'Hasta ' + U.formatDateEs(toISO);
+
+    function entryToRow(en, includeMotivoCol) {
+      var fechaCol = en.kind === 'internacion'
+        ? U.escapeHtml(en.rangoLabel)
+        : (en.fecha ? U.formatDateEs(en.fecha) + (en.hora ? ' ' + U.escapeHtml(en.hora) : '') : '-');
+      var motCol = includeMotivoCol ? '<td>' + U.escapeHtml(en.motivo || 'General') + '</td>' : '';
+      if (en.kind === 'internacion') {
+        var extra = [];
+        if (en.profesional) extra.push('Institución: ' + en.profesional);
+        if (en.descripcion) extra.push(en.descripcion);
+        if (en.linkedMeds.length) {
+          extra.push('Medicación: ' + en.linkedMeds.map(function (m) {
+            return m.titulo + ' (' + m.periodo + ', ' + m.tomadas + '/' + m.totalIndicadas + ' tom.)';
+          }).join('; '));
+        }
+        if (en.linkedEsts.length) {
+          extra.push('Estudios: ' + en.linkedEsts.map(function (es) {
+            return es.titulo + (es.fecha ? ' (' + U.formatDateEs(es.fecha) + ')' : '');
+          }).join('; '));
+        }
+        return '<tr><td>' + fechaCol + '</td><td>Internación</td>' + motCol + '<td><strong>' + U.escapeHtml(en.titulo) + '</strong></td><td>' + U.escapeHtml(extra.join(' · ') || '-') + '</td></tr>';
+      }
+      if (en.kind === 'med') {
+        var obsM = en.periodo + ' · ' + en.tomadas + '/' + en.totalIndicadas + ' tomadas' + (en.archivado ? ' · Finalizado' : ' · Activo') + (en.notas ? ' · ' + en.notas : '');
+        return '<tr><td>' + fechaCol + '</td><td>Medicación</td>' + motCol + '<td><strong>' + U.escapeHtml(en.titulo) + '</strong></td><td>' + U.escapeHtml(obsM) + '</td></tr>';
+      }
+      if (en.kind === 'est') {
+        var obsE = [en.institucion, en.resumen].filter(Boolean).join(' · ') || '-';
+        return '<tr><td>' + fechaCol + '</td><td>' + U.escapeHtml(en.subtipo || 'Estudio') + '</td>' + motCol + '<td><strong>' + U.escapeHtml(en.titulo) + '</strong></td><td>' + U.escapeHtml(obsE) + '</td></tr>';
+      }
+      var obsA = [en.profesional, en.descripcion].filter(Boolean).join(' · ') || '-';
+      return '<tr><td>' + fechaCol + '</td><td>' + U.escapeHtml(en.tipo) + '</td>' + motCol + '<td><strong>' + U.escapeHtml(en.titulo) + '</strong></td><td>' + U.escapeHtml(obsA) + '</td></tr>';
+    }
+
+    var bodyHtml = '';
+    if (!filtered.length) {
+      bodyHtml = '<div class="pr-title">Registros Clínicos</div><table class="pr-table"><tbody><tr><td>No hay registros para el período y motivos seleccionados.</td></tr></tbody></table>';
+    } else if (groupByMotivo) {
+      var groups = {};
+      filtered.forEach(function (en) {
+        var raw = String(en.motivo || '').trim();
+        var key = raw ? raw.toLowerCase() : '__general__';
+        if (!groups[key]) groups[key] = { key: key, label: raw || 'General', items: [], latest: '' };
+        groups[key].items.push(en);
+        var rd = en.fecha_fin || en.fecha || '';
+        if (rd && rd > groups[key].latest) groups[key].latest = rd;
+      });
+      var ordered = Object.keys(groups).map(function (k) { return groups[k]; }).sort(function (a, b) {
+        if (a.key === '__general__') return 1;
+        if (b.key === '__general__') return -1;
+        return String(b.latest || '').localeCompare(String(a.latest || ''));
+      });
+      bodyHtml = ordered.map(function (g) {
+        return '<div class="pr-title">Motivo: ' + U.escapeHtml(g.label) + ' (' + g.items.length + ')</div>' +
+          '<table class="pr-table"><thead><tr><th>Fecha</th><th>Tipo</th><th>Detalle</th><th>Observaciones / Cumplimiento</th></tr></thead><tbody>' +
+          g.items.map(function (it) { return entryToRow(it, false); }).join('') +
+          '</tbody></table>';
+      }).join('');
+    } else {
+      bodyHtml = '<div class="pr-title">Historia Clínica Cronológica (' + filtered.length + ')</div>' +
+        '<table class="pr-table"><thead><tr><th>Fecha</th><th>Tipo</th><th>Motivo</th><th>Detalle</th><th>Observaciones / Cumplimiento</th></tr></thead><tbody>' +
+        filtered.map(function (it) { return entryToRow(it, true); }).join('') +
+        '</tbody></table>';
+    }
+
+    return (
+      '<div class="pr-header">' +
+        '<div><div class="pr-brand">HOGAR · Informe de Historia Clínica</div><div class="pr-sub">' + U.escapeHtml(rangeTxt) + '</div></div>' +
+        '<div style="text-align:right;font-size:11px;color:#475569">Emitido: ' + U.formatDateEs(today) + '</div>' +
+      '</div>' +
+      '<div class="pr-patient-box">' +
+        '<strong>Persona:</strong> ' + U.escapeHtml(patient.nombre) +
+        ' &nbsp;|&nbsp; <strong>Edad:</strong> ' + U.escapeHtml(U.calculateAgeLabel(patient.fecha_nac) || 'N/D') +
+        (formatPesoAltura(patient) ? ' &nbsp;|&nbsp; <strong>Medidas:</strong> ' + U.escapeHtml(formatPesoAltura(patient)) : '') +
+        (patient.dni ? ' &nbsp;|&nbsp; <strong>DNI:</strong> ' + U.escapeHtml(patient.dni) : '') +
+        (patient.grupo_sanguineo ? ' &nbsp;|&nbsp; <strong>Grupo:</strong> ' + U.escapeHtml(patient.grupo_sanguineo) : '') +
+        (patient.obra_social ? ' &nbsp;|&nbsp; <strong>Obra social:</strong> ' + U.escapeHtml(patient.obra_social) : '') +
+        '<br><span class="pr-allergy">Alergias: ' + U.escapeHtml(patient.alergias || 'Ninguna conocida') + '</span>' +
+        (patient.notas ? '<br><strong>Notas:</strong> ' + U.escapeHtml(patient.notas) : '') +
+      '</div>' +
+      bodyHtml +
+      '<div class="pr-footer"><span>HOGAR - Informe de Historia Clínica Familiar</span><span>Consulte siempre a su médico o farmacéutico.</span></div>'
+    );
   }
 
   /* =========================================
@@ -1744,43 +2017,51 @@
       }
     });
 
-    // PDF y backup MediPlan
+    // Informes PDF (Historia Clínica y Cronograma de Medicación)
+    var openRepBtn = U.byId('btnSaludOpenHistoriaReport');
+    if (openRepBtn) {
+      openRepBtn.addEventListener('click', function () { switchSubtab('datos'); });
+    }
+    U.byId('btnRepRangeAll').addEventListener('click', function () {
+      U.byId('saludRepFrom').value = '';
+      U.byId('saludRepTo').value = '';
+    });
+    U.byId('btnRepRangeMonth').addEventListener('click', function () {
+      var d = new Date();
+      U.byId('saludRepTo').value = U.toISO(d);
+      d.setDate(d.getDate() - 30);
+      U.byId('saludRepFrom').value = U.toISO(d);
+    });
+    U.byId('btnRepRangeYear').addEventListener('click', function () {
+      var d = new Date();
+      U.byId('saludRepTo').value = U.toISO(d);
+      d.setDate(d.getDate() - 365);
+      U.byId('saludRepFrom').value = U.toISO(d);
+    });
+    U.byId('btnRepMotivosAll').addEventListener('click', function () {
+      document.querySelectorAll('input[name="saludRepMotivo"]').forEach(function (cb) {
+        cb.checked = true;
+        repSelectedMotivos[cb.value] = true;
+      });
+    });
+    U.byId('btnRepMotivosNone').addEventListener('click', function () {
+      document.querySelectorAll('input[name="saludRepMotivo"]').forEach(function (cb) {
+        cb.checked = false;
+        repSelectedMotivos[cb.value] = false;
+      });
+    });
+    U.byId('saludRepMotivosBox').addEventListener('change', function (e) {
+      if (e.target && e.target.name === 'saludRepMotivo') {
+        repSelectedMotivos[e.target.value] = e.target.checked;
+      }
+    });
+    U.byId('btnSaludPrintHistoria').addEventListener('click', function () {
+      U.byId('print-report').innerHTML = buildHistoriaReportHTML();
+      setTimeout(function () { window.print(); }, 100);
+    });
     U.byId('btnSaludPrintPdf').addEventListener('click', function () {
       U.byId('print-report').innerHTML = buildPrintReportHTML();
       setTimeout(function () { window.print(); }, 100);
-    });
-
-    U.byId('btnSaludExportJson').addEventListener('click', function () {
-      var s = getSaludData();
-      U.triggerDownload('HOGAR_Salud_Backup_' + U.getTodayISO() + '.json', JSON.stringify(s, null, 2), 'application/json');
-      UI.showToast('Respaldo .json descargado');
-    });
-
-    U.byId('btnSaludImportMediplan').addEventListener('click', function () {
-      U.byId('saludImportInput').click();
-    });
-
-    U.byId('saludImportInput').addEventListener('change', function (e) {
-      var file = e.target.files && e.target.files[0];
-      if (!file) return;
-      var reader = new FileReader();
-      reader.onload = function (ev) {
-        try {
-          var parsed = JSON.parse(ev.target.result);
-          if (!parsed || !Array.isArray(parsed.patients)) {
-            throw new Error('Selecciona un archivo .json exportado desde MediPlan.');
-          }
-          UI.showToast('Importando datos de MediPlan...');
-          API.apiCall('salud_importMediplan', { patients: parsed.patients }).then(function (res) {
-            UI.showToast('Importadas ' + res.perfilesCreados + ' persona(s) y ' + res.medsCreadas + ' tratamiento(s)', 3600);
-            if (onDataChanged) onDataChanged();
-          }).catch(function (err) { UI.showToast(err.message); });
-        } catch (err) {
-          UI.showToast(err.message || 'Archivo inválido');
-        }
-      };
-      reader.readAsText(file);
-      e.target.value = '';
     });
 
     // Delegación de clics dinámicos

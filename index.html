@@ -48,7 +48,7 @@
             <div class="brand-icon"><img src="./icons/icon-192.png" alt="HOGAR" /></div>
           </button>
           <div class="brand-meta">
-            <button type="button" class="brand-title-btn" id="btnOpenSettingsTitle" title="Configuración de HOGAR">HOGAR <span class="brand-version" id="brandVersion">v2.9</span> <span class="brand-caret">▾</span></button>
+            <button type="button" class="brand-title-btn" id="btnOpenSettingsTitle" title="Configuración de HOGAR">HOGAR <span class="brand-version" id="brandVersion">v2.10</span> <span class="brand-caret">▾</span></button>
             <span class="header-sync-mini" id="headerSyncText" title="Toca para sincronizar">● Al día</span>
           </div>
         </div>
@@ -189,7 +189,7 @@
           <button type="button" class="subtab-btn" data-salud-tab="antecedentes">Historia</button>
           <button type="button" class="subtab-btn" data-salud-tab="estudios">Estudios y Docs</button>
           <button type="button" class="subtab-btn" data-salud-tab="pacientes">Personas</button>
-          <button type="button" class="subtab-btn" data-salud-tab="datos">PDF / Datos</button>
+          <button type="button" class="subtab-btn" data-salud-tab="datos">Informes</button>
         </div>
 
         <div id="salud-sub-calendario" class="salud-subview active">
@@ -251,7 +251,10 @@
               <option value="Médico">Médico de cabecera</option>
               <option value="Otro">Otro</option>
             </select>
-            <button type="button" class="btn btn-sm btn-primary" id="btnSaludAddAnt">+ Registro / Cita</button>
+            <div class="flex-wrap-gap">
+              <button type="button" class="btn btn-sm btn-outline" id="btnSaludOpenHistoriaReport">📄 Informe</button>
+              <button type="button" class="btn btn-sm btn-primary" id="btnSaludAddAnt">+ Registro / Cita</button>
+            </div>
           </div>
           <div id="saludAntecedentesGrid" class="cards-grid"></div>
         </div>
@@ -288,7 +291,37 @@
 
         <div id="salud-sub-datos" class="salud-subview">
           <div class="card">
-            <div class="card-title" style="margin-bottom:0.35rem">Imprimir / Guardar PDF (A4)</div>
+            <div class="card-title" style="margin-bottom:0.35rem">Informe de Historia Clínica (PDF / A4)</div>
+            <p class="text-muted" style="margin-bottom:0.75rem">Filtra por período y elige qué motivos incluir en el informe (incluye citas, internaciones con sus subtablas, medicación y estudios).</p>
+            <div class="form-grid" style="margin-bottom:0.5rem">
+              <div class="form-group">
+                <label for="saludRepFrom">Desde (opcional)</label>
+                <input type="date" id="saludRepFrom" class="form-control" />
+              </div>
+              <div class="form-group">
+                <label for="saludRepTo">Hasta (opcional)</label>
+                <input type="date" id="saludRepTo" class="form-control" />
+              </div>
+            </div>
+            <div class="flex-wrap-gap" style="margin-bottom:0.75rem">
+              <button type="button" class="btn btn-sm btn-outline" id="btnRepRangeAll">Todo</button>
+              <button type="button" class="btn btn-sm btn-outline" id="btnRepRangeMonth">Último mes</button>
+              <button type="button" class="btn btn-sm btn-outline" id="btnRepRangeYear">Último año</button>
+            </div>
+            <div class="card-header" style="margin-bottom:0.4rem">
+              <strong style="font-size:0.86rem">Motivos a incluir</strong>
+              <div class="flex-wrap-gap">
+                <button type="button" class="btn btn-sm btn-outline" id="btnRepMotivosAll" style="min-height:30px;padding:0.2rem 0.55rem;font-size:0.76rem">Todos</button>
+                <button type="button" class="btn btn-sm btn-outline" id="btnRepMotivosNone" style="min-height:30px;padding:0.2rem 0.55rem;font-size:0.76rem">Ninguno</button>
+              </div>
+            </div>
+            <div id="saludRepMotivosBox" class="checkbox-grid" style="margin-bottom:0.75rem"></div>
+            <label class="check-row" style="margin-bottom:0.8rem"><input type="checkbox" id="saludRepGroupByMotivo" checked /> Agrupar informe por motivo</label>
+            <button type="button" class="btn btn-primary btn-block" id="btnSaludPrintHistoria">📄 Emitir / Guardar PDF de Historia</button>
+          </div>
+
+          <div class="card">
+            <div class="card-title" style="margin-bottom:0.35rem">Cronograma de Medicación (PDF / A4)</div>
             <p class="text-muted" style="margin-bottom:0.8rem">Incluye ficha de la persona, edad, medidas, antecedentes, tratamientos activos y cronograma.</p>
             <div class="radio-card-group" style="margin-bottom:0.85rem">
               <label class="radio-card"><input type="radio" name="saludPdfRange" value="all" checked /><div><strong>Planificación completa</strong></div></label>
@@ -317,15 +350,6 @@
             </div>
             <button type="button" class="btn btn-teal btn-block" id="btnSaludGCalBackup">📅 Agregar todo a Google Calendar</button>
             <button type="button" class="btn btn-primary btn-block mt-1" id="btnToggleAlarmFromSettings">Activar alertas en la app</button>
-          </div>
-
-          <div class="card">
-            <div class="card-title" style="margin-bottom:0.35rem">Respaldo e Importación de MediPlan</div>
-            <div class="cards-grid">
-              <button type="button" class="btn btn-primary btn-block" id="btnSaludImportMediplan">Importar backup MediPlan (.json)</button>
-              <button type="button" class="btn btn-outline btn-block" id="btnSaludExportJson">Exportar respaldo Salud (.json)</button>
-            </div>
-            <input type="file" id="saludImportInput" accept=".json,application/json" style="display:none" />
           </div>
         </div>
       </section>
