@@ -2047,3 +2047,101 @@ textarea.form-control { min-height: 76px; resize: vertical; }
   line-height: 1.55;
   margin-bottom: 0.75rem;
 }
+
+/* =========================================
+   V2.8: HISTORIA CLÍNICA POR MOTIVO Y
+   ACCESOS RÁPIDOS EN CALENDARIO SALUD
+   ========================================= */
+.cal-quick-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.45rem;
+  margin-bottom: 0.65rem;
+}
+
+.motivo-group {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-soft);
+  border-left: 4px solid var(--primary);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+}
+.motivo-group.is-general {
+  border-left-color: var(--border);
+}
+
+.motivo-group-head {
+  width: 100%;
+  background: transparent;
+  border: none;
+  padding: 0.75rem 0.85rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  text-align: left;
+  cursor: pointer;
+}
+.motivo-group-head:hover {
+  background: var(--bg-surface-alt);
+}
+
+.motivo-group-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.motivo-group-title {
+  font-weight: 800;
+  font-size: 0.96rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.motivo-counts {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.motivo-group-body {
+  border-top: 1px solid var(--border-soft);
+  background: var(--bg-surface-alt);
+  padding: 0.6rem 0.7rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.historia-item {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  padding: 0.65rem 0.75rem;
+}
+
+.historia-item-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.25rem;
+}
+
+.historia-title {
+  font-weight: 800;
+  font-size: 0.92rem;
+  line-height: 1.25;
+}
+
+.historia-meta {
+  font-size: 0.79rem;
+  color: var(--text-muted);
+  line-height: 1.4;
+}

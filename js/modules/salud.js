@@ -20,11 +20,13 @@
   var getState = null;
   var onDataChanged = null;
 
-  var activeSubtab = 'hoy';
+  var activeSubtab = 'calendario';
   var activePatientId = U.safeGet(ACTIVE_PATIENT_KEY) || '';
   var calMode = 'day';
   var calSelectedDate = U.getTodayISO();
   var antFilterTipo = 'Todos';
+  var historiaMode = 'motivo';
+  var expandedMotivos = {};
   var alarmsEnabled = U.safeGet(ALARM_ENABLED_KEY) === '1';
   var triggeredAlarms = {};
   var currentAlarmDose = null;
@@ -170,6 +172,7 @@
      SUB-TABS Y RENDER PRINCIPAL
      ========================================= */
   function switchSubtab(name) {
+    if (name === 'hoy') name = 'calendario';
     activeSubtab = name;
     document.querySelectorAll('[data-salud-tab]').forEach(function (btn) {
       btn.classList.toggle('active', btn.dataset.saludTab === name);
@@ -310,39 +313,23 @@
     }
   }
 
-  function renderHoy(patient) {
-    var todayISO = U.getTodayISO();
-    U.byId('saludTodayDate').textContent = U.formatDateEs(todayISO);
-
-    if (!patient) {
-      U.byId('saludTodayStats').innerHTML =
-        '<div class="stat-card"><div class="stat-value">0</div><div class="stat-label">Activos</div></div>' +
-        '<div class="stat-card"><div class="stat-value">0</div><div class="stat-label">Pendientes</div></div>' +
-        '<div class="stat-card"><div class="stat-value">0/0</div><div class="stat-label">Tomadas</div></div>';
-      U.byId('saludTodayDoseList').innerHTML = '<div class="empty-state">Crea una persona en la pestaña "Personas" para comenzar.</div>';
-      U.byId('saludTodayEventualList').innerHTML = '';
-      return;
+  function populateMotivosDatalist(patient) {
+    var dl = U.byId('saludMotivosDatalist');
+    if (!dl || !patient) return;
+    var s = getSaludData();
+    var map = {};
+    function reg(val) {
+      var clean = String(val || '').trim();
+      if (!clean) return;
+      var low = clean.toLowerCase();
+      if (!map[low]) map[low] = clean;
     }
-
-    var activeMeds = getSaludData().medicaciones.filter(function (m) {
-      return m.perfil_id === patient.id && !m.archivado;
-    });
-    var todayDoses = getAllActiveDoses(patient).filter(function (d) { return d.date === todayISO; });
-    var taken = todayDoses.filter(function (d) { return d.status === 'taken'; }).length;
-    var pending = todayDoses.filter(function (d) { return d.status === 'pending'; }).length;
-
-    U.byId('saludTodayStats').innerHTML =
-      '<div class="stat-card"><div class="stat-value">' + activeMeds.length + '</div><div class="stat-label">Activos</div></div>' +
-      '<div class="stat-card"><div class="stat-value">' + pending + '</div><div class="stat-label">Pendientes</div></div>' +
-      '<div class="stat-card"><div class="stat-value">' + taken + '/' + todayDoses.length + '</div><div class="stat-label">Tomadas</div></div>';
-
-    U.byId('saludTodayDoseList').innerHTML = todayDoses.length
-      ? todayDoses.map(buildDoseItemHTML).join('')
-      : '<div class="empty-state">Sin tomas programadas para hoy.</div>';
-
-    var evs = getEventualTomas(patient, todayISO);
-    U.byId('saludTodayEventualWrap').classList.toggle('hidden', evs.length === 0);
-    U.byId('saludTodayEventualList').innerHTML = evs.map(buildEventualHTML).join('');
+    s.antecedentes.forEach(function (a) { if (a.perfil_id === patient.id) reg(a.motivo); });
+    s.medicaciones.forEach(function (m) { if (m.perfil_id === patient.id) reg(m.motivo); });
+    s.estudios.forEach(function (e) { if (e.perfil_id === patient.id) reg(e.motivo); });
+    dl.innerHTML = Object.keys(map).sort().map(function (k) {
+      return '<option value="' + U.escapeHtml(map[k]) + '"></option>';
+    }).join('');
   }
 
   function renderCalendar(patient) {
@@ -448,6 +435,7 @@
                 '<div><div style="font-weight:800;font-size:1.03rem">' + U.escapeHtml(m.nombre) + '</div>' +
                 '<div class="text-muted">' + U.escapeHtml(m.dosis) + (m.via ? ' · ' + U.escapeHtml(m.via) : '') + ' · Cada ' + U.escapeHtml(m.frecuencia_horas) + ' hs</div></div>' +
                 '<div class="flex-wrap-gap">' +
+                  (m.motivo ? '<span class="badge badge-purple">' + U.escapeHtml(m.motivo) + '</span>' : '') +
                   (m.es_cronico ? '<span class="badge badge-teal">Crónico</span>' : '') +
                   '<span class="badge badge-pending">Activo</span>' +
                 '</div>' +
@@ -488,36 +476,192 @@
       : '<div class="card empty-state">El historial está vacío.</div>';
   }
 
+  function buildHistoriaItemHTML(entry, showMotivoBadge) {
+    var motivoTag = showMotivoBadge && entry.motivo
+      ? ' <span class="badge badge-purple">' + U.escapeHtml(entry.motivo) + '</span>'
+      : '';
+
+    if (entry.kind === 'med') {
+      var stBadge = entry.archivado
+        ? '<span class="badge badge-archived">Finalizado</span>'
+        : '<span class="badge badge-pending">Activo</span>';
+      return (
+        '<div class="historia-item">' +
+          '<div class="historia-item-head">' +
+            '<div><div class="historia-title">💊 ' + U.escapeHtml(entry.titulo) + '</div>' +
+            '<div class="historia-meta">Inicio: ' + U.formatDateEs(entry.fecha) + ' · ' + U.escapeHtml(entry.periodo) + ' · <strong>' + entry.tomadas + '/' + entry.totalIndicadas + '</strong> tomadas</div></div>' +
+            '<div class="flex-wrap-gap" style="justify-content:flex-end">' + stBadge + motivoTag + '</div>' +
+          '</div>' +
+          (entry.notas ? '<div class="text-muted" style="font-size:0.8rem;margin-bottom:0.4rem">' + U.escapeHtml(entry.notas) + '</div>' : '') +
+          '<div class="flex-wrap-gap">' +
+            '<button type="button" class="btn btn-sm btn-outline" data-salud-action="edit-med" data-id="' + U.escapeHtml(entry.id) + '">Editar</button>' +
+          '</div>' +
+        '</div>'
+      );
+    }
+
+    if (entry.kind === 'est') {
+      var subLbl = EST_TIPO_LABELS[entry.subtipo] || entry.subtipo || 'Estudio';
+      return (
+        '<div class="historia-item">' +
+          '<div class="historia-item-head">' +
+            '<div><div class="historia-title">' + U.escapeHtml(entry.titulo) + '</div>' +
+            '<div class="historia-meta">' + (entry.fecha ? U.formatDateEs(entry.fecha) : 'Sin fecha') + (entry.institucion ? ' · ' + U.escapeHtml(entry.institucion) : '') + '</div></div>' +
+            '<div class="flex-wrap-gap" style="justify-content:flex-end"><span class="badge badge-teal">' + U.escapeHtml(subLbl) + '</span>' + motivoTag + '</div>' +
+          '</div>' +
+          (entry.resumen ? '<div class="text-muted" style="font-size:0.8rem;margin-bottom:0.4rem">' + U.escapeHtml(entry.resumen) + '</div>' : '') +
+          '<div class="flex-wrap-gap">' +
+            (entry.archivo_id ? '<button type="button" class="btn btn-sm btn-primary-soft" data-salud-action="view-file" data-file-id="' + U.escapeHtml(entry.archivo_id) + '" data-file-name="' + U.escapeHtml(entry.archivo_nombre || entry.titulo) + '">📎 Ver archivo</button>' : '') +
+            '<button type="button" class="btn btn-sm btn-outline" data-salud-action="edit-est" data-id="' + U.escapeHtml(entry.id) + '">Editar</button>' +
+          '</div>' +
+        '</div>'
+      );
+    }
+
+    var isCita = entry.tipo === 'Cita médica';
+    var badgeCls = isCita ? 'badge-taken' : 'badge-pending';
+    return (
+      '<div class="historia-item">' +
+        '<div class="historia-item-head">' +
+          '<div><div class="historia-title">' + (isCita ? '🩺 ' : '') + U.escapeHtml(entry.titulo) + '</div>' +
+          '<div class="historia-meta">' + (entry.fecha ? U.formatDateEs(entry.fecha) : 'Sin fecha') + (entry.hora ? ' · ' + U.escapeHtml(entry.hora) + ' hs' : '') + (entry.profesional ? ' · ' + U.escapeHtml(entry.profesional) : '') + '</div></div>' +
+          '<div class="flex-wrap-gap" style="justify-content:flex-end"><span class="badge ' + badgeCls + '">' + U.escapeHtml(entry.tipo || 'Registro') + '</span>' + motivoTag + '</div>' +
+        '</div>' +
+        (entry.descripcion ? '<div class="text-muted" style="font-size:0.8rem;margin-bottom:0.4rem">' + U.escapeHtml(entry.descripcion) + '</div>' : '') +
+        '<div class="flex-wrap-gap">' +
+          '<button type="button" class="btn btn-sm btn-outline" data-salud-action="edit-ant" data-id="' + U.escapeHtml(entry.id) + '">Editar</button>' +
+          '<button type="button" class="btn btn-sm btn-danger-soft" data-salud-action="delete-ant" data-id="' + U.escapeHtml(entry.id) + '">Eliminar</button>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
   function renderAntecedentes(patient) {
     var grid = U.byId('saludAntecedentesGrid');
     if (!patient) {
       grid.innerHTML = '<div class="card empty-state">Primero crea una persona.</div>';
       return;
     }
-    var list = getSaludData().antecedentes.filter(function (a) {
-      return a.perfil_id === patient.id && (antFilterTipo === 'Todos' || a.tipo === antFilterTipo);
+
+    var s = getSaludData();
+    var entries = [];
+
+    s.antecedentes.forEach(function (a) {
+      if (a.perfil_id !== patient.id) return;
+      entries.push({
+        kind: 'ant',
+        id: a.id,
+        tipo: a.tipo || 'Condición',
+        titulo: a.titulo,
+        fecha: a.fecha || '',
+        hora: a.hora || '',
+        profesional: a.profesional || '',
+        descripcion: a.descripcion || '',
+        motivo: String(a.motivo || '').trim()
+      });
+    });
+
+    s.medicaciones.forEach(function (m) {
+      if (m.perfil_id !== patient.id) return;
+      var doses = generateDoses(m);
+      var tomadas = doses.filter(function (d) { return d.status === 'taken'; }).length;
+      entries.push({
+        kind: 'med',
+        id: m.id,
+        tipo: 'Medicación',
+        titulo: m.nombre + ' · ' + m.dosis,
+        fecha: m.fecha_inicio || '',
+        periodo: m.es_cronico ? 'Crónico' : (m.dias + ' día(s)'),
+        tomadas: tomadas,
+        totalIndicadas: doses.length,
+        archivado: Boolean(m.archivado),
+        notas: m.notas || '',
+        motivo: String(m.motivo || '').trim()
+      });
+    });
+
+    s.estudios.forEach(function (e) {
+      if (e.perfil_id !== patient.id) return;
+      var tipo = e.tipo || 'Otro';
+      if (EST_TYPES.indexOf(tipo) === -1 && !String(e.motivo || '').trim()) return;
+      entries.push({
+        kind: 'est',
+        id: e.id,
+        tipo: 'Estudio',
+        subtipo: tipo,
+        titulo: e.titulo,
+        fecha: e.fecha || '',
+        institucion: e.institucion || '',
+        resumen: e.resultado_resumen || '',
+        archivo_id: e.archivo_id || '',
+        archivo_nombre: e.archivo_nombre || '',
+        motivo: String(e.motivo || '').trim()
+      });
+    });
+
+    var filtered = entries.filter(function (en) {
+      return antFilterTipo === 'Todos' || en.tipo === antFilterTipo;
     }).sort(function (a, b) {
       return String(b.fecha || '').localeCompare(String(a.fecha || ''));
     });
 
-    grid.innerHTML = list.length
-      ? list.map(function (a) {
-          return (
-            '<div class="card">' +
-              '<div class="card-header" style="margin-bottom:0.35rem">' +
-                '<div><div style="font-weight:800">' + U.escapeHtml(a.titulo) + '</div>' +
-                '<div class="text-muted">' + (a.fecha ? U.formatDateEs(a.fecha) : 'Sin fecha') + (a.profesional ? ' · ' + U.escapeHtml(a.profesional) : '') + '</div></div>' +
-                '<span class="badge badge-pending">' + U.escapeHtml(a.tipo || 'Condición') + '</span>' +
+    if (!filtered.length) {
+      grid.innerHTML = '<div class="card empty-state">Sin registros en la historia clínica para este filtro.</div>';
+      return;
+    }
+
+    if (historiaMode === 'cronologico') {
+      grid.innerHTML = filtered.map(function (en) { return buildHistoriaItemHTML(en, true); }).join('');
+      return;
+    }
+
+    // Agrupar por Motivo (contraídos por defecto)
+    var groups = {};
+    filtered.forEach(function (en) {
+      var raw = String(en.motivo || '').trim();
+      var key = raw ? raw.toLowerCase() : '__general__';
+      var label = raw || 'General';
+      if (!groups[key]) groups[key] = { key: key, label: label, items: [], latestDate: '' };
+      groups[key].items.push(en);
+      if (en.fecha && en.fecha > groups[key].latestDate) groups[key].latestDate = en.fecha;
+    });
+
+    var ordered = Object.keys(groups).map(function (k) { return groups[k]; }).sort(function (a, b) {
+      if (a.key === '__general__') return 1;
+      if (b.key === '__general__') return -1;
+      return String(b.latestDate || '').localeCompare(String(a.latestDate || ''));
+    });
+
+    grid.innerHTML = ordered.map(function (g) {
+      var isOpen = Boolean(expandedMotivos[g.key]);
+      var cMed = g.items.filter(function (x) { return x.kind === 'med'; }).length;
+      var cEst = g.items.filter(function (x) { return x.kind === 'est'; }).length;
+      var cCita = g.items.filter(function (x) { return x.kind === 'ant' && x.tipo === 'Cita médica'; }).length;
+      var cOtro = g.items.length - cMed - cEst - cCita;
+      var parts = [];
+      if (cCita) parts.push(cCita + (cCita === 1 ? ' cita' : ' citas'));
+      if (cMed) parts.push(cMed + ' med.');
+      if (cEst) parts.push(cEst + (cEst === 1 ? ' estudio' : ' estudios'));
+      if (cOtro) parts.push(cOtro + (cOtro === 1 ? ' reg.' : ' reg.'));
+
+      return (
+        '<div class="motivo-group' + (g.key === '__general__' ? ' is-general' : '') + '">' +
+          '<button type="button" class="motivo-group-head" data-salud-action="toggle-motivo" data-motivo-key="' + U.escapeHtml(g.key) + '" aria-expanded="' + (isOpen ? 'true' : 'false') + '">' +
+            '<div style="min-width:0;flex:1">' +
+              '<div class="motivo-group-title-wrap">' +
+                '<span class="person-strip-chevron">' + (isOpen ? '▾' : '▸') + '</span>' +
+                '<span class="motivo-group-title">' + U.escapeHtml(g.label) + '</span>' +
               '</div>' +
-              (a.descripcion ? '<p style="font-size:0.88rem;margin-bottom:0.75rem">' + U.escapeHtml(a.descripcion) + '</p>' : '') +
-              '<div class="flex-wrap-gap">' +
-                '<button type="button" class="btn btn-sm btn-outline" data-salud-action="edit-ant" data-id="' + U.escapeHtml(a.id) + '">Editar</button>' +
-                '<button type="button" class="btn btn-sm btn-danger-soft" data-salud-action="delete-ant" data-id="' + U.escapeHtml(a.id) + '">Eliminar</button>' +
-              '</div>' +
-            '</div>'
-          );
-        }).join('')
-      : '<div class="card empty-state">No hay antecedentes registrados.</div>';
+              '<div class="motivo-counts">' + U.escapeHtml(parts.join(' · ')) + (g.latestDate ? ' · Últ: ' + U.formatDateEs(g.latestDate) : '') + '</div>' +
+            '</div>' +
+            '<span class="badge badge-pending">' + g.items.length + '</span>' +
+          '</button>' +
+          '<div class="motivo-group-body' + (isOpen ? '' : ' hidden') + '">' +
+            g.items.map(function (it) { return buildHistoriaItemHTML(it, false); }).join('') +
+          '</div>' +
+        '</div>'
+      );
+    }).join('');
   }
 
   var estFilterTipo = 'Todos';
@@ -561,7 +705,10 @@
               '<div class="card-header" style="margin-bottom:0.35rem">' +
                 '<div><div style="font-weight:800">' + U.escapeHtml(e.titulo) + '</div>' +
                 '<div class="text-muted">' + U.formatDateEs(e.fecha) + (e.institucion ? ' · ' + U.escapeHtml(e.institucion) : '') + '</div></div>' +
-                '<span class="badge ' + badgeCls + '">' + U.escapeHtml(badgeLbl) + '</span>' +
+                '<div class="flex-wrap-gap" style="justify-content:flex-end">' +
+                  '<span class="badge ' + badgeCls + '">' + U.escapeHtml(badgeLbl) + '</span>' +
+                  (e.motivo ? '<span class="badge badge-purple">' + U.escapeHtml(e.motivo) + '</span>' : '') +
+                '</div>' +
               '</div>' +
               (e.resultado_resumen ? '<p style="font-size:0.88rem;margin-bottom:0.75rem">' + U.escapeHtml(e.resultado_resumen) + '</p>' : '') +
               '<div class="flex-wrap-gap">' +
@@ -638,7 +785,7 @@
   function render() {
     var patient = getActivePatient();
     renderPatientHeader(patient);
-    renderHoy(patient);
+    populateMotivosDatalist(patient);
     renderCalendar(patient);
     renderMeds(patient);
     renderAntecedentes(patient);
@@ -686,6 +833,7 @@
       U.byId('medStartDate').value = m.fecha_inicio;
       U.byId('medStartTime').value = m.hora_inicio;
       U.byId('medCronico').checked = Boolean(m.es_cronico);
+      U.byId('medMotivo').value = m.motivo || '';
       U.byId('medNotes').value = m.notas || '';
     } else {
       U.byId('medModalTitle').textContent = 'Nueva Medicación';
@@ -695,6 +843,7 @@
       U.byId('medFreq').value = '8';
       U.byId('medDays').value = '7';
       U.byId('medCronico').checked = false;
+      U.byId('medMotivo').value = '';
     }
     syncCustomFreq();
     UI.openModal('medModal');
@@ -734,6 +883,20 @@
     UI.openModal('perfilModal');
   }
 
+  function syncAntCitaFields() {
+    var isCita = U.byId('antTipo').value === 'Cita médica';
+    var isNew = !U.byId('antId').value;
+    var horaWrap = U.byId('antHoraWrap');
+    var evtWrap = U.byId('antCrearEventoWrap');
+    var evtChk = U.byId('antCrearEvento');
+    if (horaWrap) horaWrap.classList.toggle('hidden', !isCita);
+    if (evtWrap) evtWrap.classList.toggle('hidden', !(isCita && isNew));
+    if (isCita && isNew && evtChk) {
+      var f = U.byId('antFecha').value || U.getTodayISO();
+      evtChk.checked = f >= U.getTodayISO();
+    }
+  }
+
   function openAntModal(antId) {
     if (!getActivePatient()) {
       UI.showToast('Primero crea una persona');
@@ -743,18 +906,24 @@
     if (antId) {
       var a = getSaludData().antecedentes.find(function (x) { return x.id === antId; });
       if (!a) return;
-      U.byId('antModalTitle').textContent = 'Editar Antecedente';
+      U.byId('antModalTitle').textContent = 'Editar Registro';
       U.byId('antId').value = a.id;
       U.byId('antTipo').value = a.tipo || 'Condición';
       U.byId('antTitulo').value = a.titulo;
       U.byId('antFecha').value = a.fecha || '';
+      U.byId('antHora').value = a.hora || '';
+      U.byId('antMotivo').value = a.motivo || '';
       U.byId('antProf').value = a.profesional || '';
       U.byId('antDesc').value = a.descripcion || '';
     } else {
-      U.byId('antModalTitle').textContent = 'Nuevo Antecedente';
+      U.byId('antModalTitle').textContent = 'Nuevo Registro / Cita';
       U.byId('antId').value = '';
+      U.byId('antTipo').value = 'Cita médica';
       U.byId('antFecha').value = U.getTodayISO();
+      U.byId('antHora').value = '';
+      U.byId('antMotivo').value = '';
     }
+    syncAntCitaFields();
     UI.openModal('antModal');
   }
 
@@ -777,6 +946,7 @@
       U.byId('estTitulo').value = e.titulo;
       U.byId('estTipo').value = e.tipo || 'Laboratorio';
       U.byId('estFecha').value = e.fecha || U.getTodayISO();
+      U.byId('estMotivo').value = e.motivo || '';
       U.byId('estInstitucion').value = e.institucion || '';
       U.byId('estResumen').value = e.resultado_resumen || '';
       U.byId('estExistingArchivoId').value = e.archivo_id || '';
@@ -962,7 +1132,9 @@
 
     var medsRows = activeMeds.length
       ? activeMeds.map(function (m) {
-          return '<tr><td><strong>' + U.escapeHtml(m.nombre) + '</strong></td><td>' + U.escapeHtml(m.dosis) + '</td><td>' + U.escapeHtml(m.via || '-') + '</td><td>Cada ' + U.escapeHtml(m.frecuencia_horas) + ' hs</td><td>' + U.formatDateEs(m.fecha_inicio) + ' ' + U.escapeHtml(m.hora_inicio) + '</td><td>' + (m.es_cronico ? 'Crónico' : U.escapeHtml(m.dias) + ' día(s)') + '</td></tr>';
+          var ds = generateDoses(m);
+          var tom = ds.filter(function (d) { return d.status === 'taken'; }).length;
+          return '<tr><td><strong>' + U.escapeHtml(m.nombre) + '</strong>' + (m.motivo ? ' <span style="color:#64748b">[' + U.escapeHtml(m.motivo) + ']</span>' : '') + '</td><td>' + U.escapeHtml(m.dosis) + '</td><td>' + U.escapeHtml(m.via || '-') + '</td><td>Cada ' + U.escapeHtml(m.frecuencia_horas) + ' hs</td><td>' + U.formatDateEs(m.fecha_inicio) + ' ' + U.escapeHtml(m.hora_inicio) + '</td><td>' + (m.es_cronico ? 'Crónico' : U.escapeHtml(m.dias) + ' día(s)') + ' (' + tom + '/' + ds.length + ')</td></tr>';
         }).join('')
       : '<tr><td colspan="6">Sin tratamientos activos.</td></tr>';
 
@@ -1100,11 +1272,22 @@
       currentAlarmDose = null;
     });
 
-    // Filtro antecedentes y estudios/docs
+    // Filtro antecedentes/historia, modo y estudios/docs
     U.byId('saludAntFilter').addEventListener('change', function (e) {
       antFilterTipo = e.target.value;
       renderAntecedentes(getActivePatient());
     });
+    document.querySelectorAll('[data-historia-mode]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        historiaMode = btn.dataset.historiaMode;
+        document.querySelectorAll('[data-historia-mode]').forEach(function (b) {
+          b.classList.toggle('active', b.dataset.historiaMode === historiaMode);
+        });
+        renderAntecedentes(getActivePatient());
+      });
+    });
+    U.byId('antTipo').addEventListener('change', syncAntCitaFields);
+    U.byId('antFecha').addEventListener('change', syncAntCitaFields);
     var estFilterEl = U.byId('saludEstFilter');
     if (estFilterEl) {
       estFilterEl.addEventListener('change', function (e) {
@@ -1175,6 +1358,7 @@
         hora_inicio: U.byId('medStartTime').value,
         dias: Math.max(1, Number(U.byId('medDays').value) || 1),
         es_cronico: U.byId('medCronico').checked,
+        motivo: U.byId('medMotivo').value.trim(),
         notas: U.byId('medNotes').value.trim()
       };
       UI.closeModal('medModal');
@@ -1244,12 +1428,31 @@
         tipo: U.byId('antTipo').value,
         titulo: U.byId('antTitulo').value.trim(),
         fecha: U.byId('antFecha').value,
+        hora: U.byId('antHora').value,
+        motivo: U.byId('antMotivo').value.trim(),
         profesional: U.byId('antProf').value.trim(),
         descripcion: U.byId('antDesc').value.trim()
       };
+      var createEvt = isNew && payload.tipo === 'Cita médica' && U.byId('antCrearEvento').checked;
       UI.closeModal('antModal');
       SYNC.mutate('salud_saveAntecedente', payload);
-      UI.showToast(isNew ? 'Antecedente guardado' : 'Antecedente actualizado');
+      if (createEvt) {
+        SYNC.mutate('eventos_save', {
+          id: U.uid('evt'),
+          _isNew: true,
+          titulo: '🩺 ' + payload.titulo + ' (' + p.nombre + ')',
+          fecha_inicio: payload.fecha || U.getTodayISO(),
+          fecha_fin: payload.fecha || U.getTodayISO(),
+          hora_inicio: payload.hora || '',
+          hora_fin: '',
+          lugar: payload.profesional || '',
+          participantes: p.nombre,
+          notas: [payload.motivo ? 'Motivo: ' + payload.motivo : '', payload.descripcion || ''].filter(Boolean).join('\n')
+        });
+        UI.showToast('Cita guardada en Historia y agendada en Eventos', 3200);
+      } else {
+        UI.showToast(isNew ? 'Registro guardado en Historia' : 'Registro actualizado');
+      }
     });
 
     U.byId('estArchivoInput').addEventListener('change', function (e) {
@@ -1286,6 +1489,7 @@
         titulo: U.byId('estTitulo').value.trim(),
         tipo: U.byId('estTipo').value,
         fecha: U.byId('estFecha').value || U.getTodayISO(),
+        motivo: U.byId('estMotivo').value.trim(),
         institucion: U.byId('estInstitucion').value.trim(),
         resultado_resumen: U.byId('estResumen').value.trim(),
         archivo_id: U.byId('estExistingArchivoId').value || '',
@@ -1410,6 +1614,10 @@
             UI.showToast('Persona eliminada');
           }
         );
+      } else if (act === 'toggle-motivo') {
+        var mk = target.dataset.motivoKey;
+        expandedMotivos[mk] = !expandedMotivos[mk];
+        renderAntecedentes(getActivePatient());
       } else if (act === 'edit-ant') {
         openAntModal(id);
       } else if (act === 'delete-ant') {

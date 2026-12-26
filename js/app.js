@@ -296,6 +296,24 @@
         push(d.date, 'med', stIcon + d.time + ' hs · ' + d.personName + ': ' + d.medName + ' (' + d.medDose + ')');
       });
     }
+    if (hasAccess('salud') && appState && appState.salud) {
+      var perfMap = {};
+      (appState.salud.perfiles || []).forEach(function (p) { perfMap[p.id] = p.nombre; });
+      var existingEvKeys = (appState.agenda && appState.agenda.eventos || []).map(function (ev) {
+        return String(ev.fecha_inicio || '').slice(0, 10) + '|' + String(ev.titulo || '').toLowerCase();
+      });
+      (appState.salud.antecedentes || []).forEach(function (a) {
+        if (a.tipo !== 'Cita médica' || !a.fecha) return;
+        var f = String(a.fecha).slice(0, 10);
+        var titLow = String(a.titulo || '').toLowerCase();
+        var duplicated = existingEvKeys.some(function (k) {
+          return k.indexOf(f + '|') === 0 && titLow && k.indexOf(titLow) !== -1;
+        });
+        if (!duplicated) {
+          push(f, 'med', (a.hora ? a.hora + ' hs · ' : '') + '🩺 ' + (perfMap[a.perfil_id] ? perfMap[a.perfil_id] + ': ' : '') + a.titulo);
+        }
+      });
+    }
     if (hasAccess('agenda') && appState && appState.agenda) {
       (appState.agenda.tareas || []).forEach(function (t) {
         if (t.fecha_limite) push(String(t.fecha_limite).slice(0, 10), 'task', (t.estado === 'hecha' ? '✓ ' : '') + 'Tarea: ' + t.titulo);
