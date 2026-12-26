@@ -2026,3 +2026,24 @@ textarea.form-control { min-height: 76px; resize: vertical; }
 }
 .hoy-day-divider:first-child { margin-top: 0; }
 .hoy-day-divider.danger { color: var(--danger); }
+
+/* =========================================
+   V2.6: NOVEDADES CLICKEABLES Y DIAGNÓSTICO
+   ========================================= */
+.notif-item.clickable {
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.notif-item.clickable:hover {
+  background: var(--primary-soft);
+}
+
+.notif-diag-box {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  padding: 0.6rem 0.75rem;
+  font-size: 0.79rem;
+  line-height: 1.55;
+  margin-bottom: 0.75rem;
+}

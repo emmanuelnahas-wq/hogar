@@ -59,6 +59,18 @@
         '</div>'
       : '';
 
+    var notifSupported = typeof window !== 'undefined' && 'Notification' in window;
+    var notifPerm = notifSupported ? Notification.permission : 'unsupported';
+    var permLabel = !notifSupported
+      ? '⚠️ Navegador no compatible'
+      : notifPerm === 'granted'
+      ? '✅ Permitidas en este dispositivo'
+      : notifPerm === 'denied'
+      ? '❌ Bloqueadas (habilitar en ajustes del navegador)'
+      : '⚠️ Sin activar aún';
+    var appAlarmOn = window.SaludModule && window.SaludModule.isAlarmsEnabled && window.SaludModule.isAlarmsEnabled();
+    var fcmOn = Boolean(st.features && st.features.fcmPush);
+
     U.byId('myProfileCard').innerHTML =
       '<div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:0.85rem">' +
         '<div class="user-avatar" style="background:' + U.escapeHtml(me.color || '#0284c7') + '">' +
@@ -70,6 +82,11 @@
         '</div>' +
         '<span class="badge ' + (isAdmin ? 'badge-teal' : 'badge-pending') + '">' + (isAdmin ? 'Admin' : 'Miembro') + '</span>' +
       '</div>' +
+      '<div class="notif-diag-box">' +
+        '<div><strong>Notificaciones del celular:</strong> ' + permLabel + '</div>' +
+        '<div><strong>Alertas internas en la app:</strong> ' + (appAlarmOn ? '🔔 Activas' : '🔕 Desactivadas') + '</div>' +
+        '<div><strong>Entrega:</strong> ' + (fcmOn ? '✅ Push en segundo plano (FCM)' : 'ℹ️ Avisos en vivo con la app abierta + Email diario') + '</div>' +
+      '</div>' +
       '<div class="form-grid">' +
         '<label class="check-row"><input type="checkbox" id="prefNotifEmail"' + (me.notif_email ? ' checked' : '') + ' /> Resumen diario por email (8:00 hs)</label>' +
         '<label class="check-row"><input type="checkbox" id="prefNotifPush"' + (me.notif_push ? ' checked' : '') + ' /> Recibir alertas push</label>' +
@@ -78,7 +95,9 @@
       alertasHtml +
       '<div class="flex-wrap-gap mt-1">' +
         '<button type="button" class="btn btn-sm btn-primary" id="btnSaveMyPrefs">Guardar preferencias</button>' +
-        '<button type="button" class="btn btn-sm btn-outline" id="btnEnableDeviceNotif">🔔 Activar en este celular</button>' +
+        (notifPerm === 'granted'
+          ? '<button type="button" class="btn btn-sm btn-outline" id="btnTestDeviceNotif">🔔 Probar aviso</button>'
+          : '<button type="button" class="btn btn-sm btn-outline" id="btnEnableDeviceNotif">🔔 Activar en este celular</button>') +
         (deferredInstallPrompt ? '<button type="button" class="btn btn-sm btn-teal" id="btnInstallPwa">📲 Instalar HOGAR</button>' : '') +
       '</div>';
 
@@ -100,20 +119,42 @@
       }).catch(function (err) { UI.showToast(err.message); });
     });
 
-    U.byId('btnEnableDeviceNotif').addEventListener('click', function () {
-      if (!('Notification' in window)) {
-        UI.showToast('Este navegador no admite notificaciones.');
-        return;
-      }
-      Notification.requestPermission().then(function (perm) {
-        if (perm === 'granted') {
-          UI.showToast('Notificaciones habilitadas en este dispositivo');
-          UI.showLocalNotification('HOGAR', 'Las alertas están activadas en este dispositivo.', 'hoy');
-        } else {
-          UI.showToast('Permiso de notificaciones denegado');
+    var enableBtn = U.byId('btnEnableDeviceNotif');
+    if (enableBtn) {
+      enableBtn.addEventListener('click', function () {
+        if (!notifSupported) {
+          UI.showToast('Este navegador no admite notificaciones.');
+          return;
         }
+        Notification.requestPermission().then(function (perm) {
+          if (perm === 'granted') {
+            if (window.SaludModule && window.SaludModule.setAlarmsEnabled && !window.SaludModule.isAlarmsEnabled()) {
+              window.SaludModule.setAlarmsEnabled(true);
+            }
+            UI.playGentleBeep();
+            UI.vibrateDevice();
+            UI.showLocalNotification('HOGAR', 'Las alertas y notificaciones están activadas en este dispositivo.', 'hoy', 'test-enable');
+            UI.showToast('Notificaciones habilitadas en este dispositivo');
+          } else if (perm === 'denied') {
+            UI.showToast('Permiso bloqueado. Habilítalo en los ajustes del navegador/sitio.', 4200);
+          } else {
+            UI.showToast('No se otorgó el permiso de notificaciones');
+          }
+          render();
+        });
       });
-    });
+    }
+
+    var testBtn = U.byId('btnTestDeviceNotif');
+    if (testBtn) {
+      testBtn.addEventListener('click', function () {
+        UI.playGentleBeep();
+        UI.vibrateDevice();
+        UI.showLocalNotification('HOGAR · Prueba', 'Las alertas internas y del celular funcionan correctamente.', 'hoy', 'test-' + Date.now()).then(function (ok) {
+          UI.showToast(ok ? 'Aviso de prueba enviado' : 'Sonido probado (revisa permisos de notificación)');
+        });
+      });
+    }
 
     var installBtn = U.byId('btnInstallPwa');
     if (installBtn) {

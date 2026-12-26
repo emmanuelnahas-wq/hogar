@@ -18,6 +18,114 @@
   var hoyCalMonthDate = U.getTodayISO().slice(0, 7) + '-01';
   var backGuardInstalled = false;
   var allowExitBack = false;
+  var SEEN_NOTIFS_KEY = 'hogar_seen_notifs_v1';
+  var TRIGGERED_EVENTS_KEY = 'hogar_triggered_events_v1';
+  var eventAlarmTimer = null;
+
+  function navigateToModule(mod) {
+    var m = String(mod || 'hoy').toLowerCase();
+    if (m === 'comidas' || m === 'mantenimiento' || m === 'gastos' || m === 'familia') {
+      switchTab('hogar');
+      switchHogarSubtab(m);
+    } else if (m === 'salud' || m === 'agenda' || m === 'listas' || m === 'hoy') {
+      switchTab(m);
+    } else {
+      switchTab('hoy');
+    }
+  }
+
+  function processIncomingNotifications(notifs) {
+    if (!Array.isArray(notifs) || !appState || !appState.user) return;
+    var raw = U.safeGet(SEEN_NOTIFS_KEY);
+    var seen = null;
+    try { seen = raw ? JSON.parse(raw) : null; } catch (e) { seen = null; }
+
+    // Primera carga en este dispositivo: sembrar IDs actuales sin disparar alertas viejas
+    if (!seen || typeof seen !== 'object') {
+      var initMap = {};
+      notifs.forEach(function (n) { if (n && n.id) initMap[n.id] = true; });
+      U.safeSet(SEEN_NOTIFS_KEY, JSON.stringify(initMap));
+      return;
+    }
+
+    var myEmail = String(appState.user.email || '').toLowerCase();
+    var allowPush = U.toBool(appState.user.notif_push, true);
+    var allowOtros = U.toBool(appState.user.notif_eventos_otros, true);
+    var changed = false;
+    var alerted = false;
+
+    notifs.forEach(function (n) {
+      if (!n || !n.id || seen[n.id]) return;
+      seen[n.id] = true;
+      changed = true;
+      if (n.leida) return;
+      if (n.creado_por && String(n.creado_por).toLowerCase() === myEmail) return;
+      if (n.modulo === 'agenda' && !allowOtros) return;
+
+      if (!alerted) {
+        alerted = true;
+        UI.showToast('🔔 ' + (n.titulo || 'Nueva novedad') + (n.cuerpo ? ' — ' + n.cuerpo : ''), 4500);
+        if (allowPush) {
+          UI.showLocalNotification(n.titulo || 'HOGAR', n.cuerpo || '', n.modulo || 'hoy', 'notif-' + n.id);
+          UI.playGentleBeep();
+          UI.vibrateDevice();
+        }
+      }
+    });
+
+    if (changed) {
+      var keys = Object.keys(seen);
+      if (keys.length > 200) {
+        var trimmed = {};
+        keys.slice(keys.length - 120).forEach(function (k) { trimmed[k] = true; });
+        seen = trimmed;
+      }
+      U.safeSet(SEEN_NOTIFS_KEY, JSON.stringify(seen));
+    }
+  }
+
+  function checkDueEventAlarms() {
+    if (!appState || !appState.user || !hasAccess('agenda')) return;
+    var activeAlarms = (window.SaludModule && window.SaludModule.isAlarmsEnabled && window.SaludModule.isAlarmsEnabled()) ||
+      U.toBool(appState.user.notif_push, true);
+    if (!activeAlarms) return;
+    if (!appState.agenda || !Array.isArray(appState.agenda.eventos)) return;
+
+    var today = U.getTodayISO();
+    var nowMs = Date.now();
+    var trig = {};
+    try { trig = JSON.parse(U.safeGet(TRIGGERED_EVENTS_KEY) || '{}') || {}; } catch (e) { trig = {}; }
+
+    var pruned = false;
+    Object.keys(trig).forEach(function (k) {
+      if (k.indexOf(today + '_') !== 0) { delete trig[k]; pruned = true; }
+    });
+
+    var fired = false;
+    appState.agenda.eventos.forEach(function (ev) {
+      if (!ev || !ev.id || String(ev.fecha_inicio || '').slice(0, 10) !== today) return;
+      var m = String(ev.hora_inicio || '').match(/^(\d{1,2}):(\d{2})/);
+      if (!m) return;
+      var key = today + '_' + ev.id;
+      if (trig[key]) return;
+      var dp = today.split('-').map(Number);
+      var evTime = new Date(dp[0], dp[1] - 1, dp[2], Number(m[1]), Number(m[2]), 0, 0).getTime();
+      var diffMin = (evTime - nowMs) / 60000;
+      if (diffMin <= 15 && diffMin >= -15) {
+        trig[key] = true;
+        fired = true;
+        var body = (ev.hora_inicio ? ev.hora_inicio + ' hs' : '') + (ev.lugar ? ' · ' + ev.lugar : '');
+        UI.showToast('📅 ' + ev.titulo + (body ? ' (' + body + ')' : ''), 4500);
+        UI.showLocalNotification('📅 ' + ev.titulo, body || 'Evento próximo en HOGAR', 'agenda', 'evt-' + ev.id);
+        UI.playGentleBeep();
+        UI.vibrateDevice();
+      }
+    });
+
+    if (pruned || fired) {
+      U.safeSet(TRIGGERED_EVENTS_KEY, JSON.stringify(trig));
+    }
+  }
 
   function installBackGuard() {
     if (backGuardInstalled || !window.history || !window.history.pushState) return;
@@ -447,12 +555,12 @@
       }
     }
 
-    // Últimas novedades (scroll al superar 4)
+    // Últimas novedades (scroll al superar 4, clickeables para ir al módulo)
     var recent = (appState.notificaciones || []).slice(0, 25);
     U.byId('hoyRecentNotifs').innerHTML = recent.length
       ? recent.map(function (n) {
           return (
-            '<div class="notif-item ' + (n.leida ? '' : 'unread') + '">' +
+            '<div class="notif-item clickable ' + (n.leida ? '' : 'unread') + '" data-notif-modulo="' + U.escapeHtml(n.modulo || 'hoy') + '">' +
               '<div class="notif-item-head"><span>' + U.escapeHtml(n.titulo) + '</span><span class="text-muted" style="font-size:0.72rem">' + U.escapeHtml(U.formatDateTimeShort(n.fecha)) + '</span></div>' +
               '<div style="font-size:0.84rem;margin-top:0.15rem">' + U.escapeHtml(n.cuerpo) + '</div>' +
             '</div>'
@@ -473,6 +581,7 @@
     if (window.UsuariosModule) window.UsuariosModule.render();
     UI.updateNotifBadge(appState.notificaciones || []);
     UI.renderNotificationsList(appState.notificaciones || []);
+    checkDueEventAlarms();
   }
 
   function saveCache(data) {
@@ -728,10 +837,18 @@
     if (navigator.serviceWorker) {
       navigator.serviceWorker.addEventListener('message', function (ev) {
         if (ev.data && ev.data.type === 'NAVIGATE_TAB' && ev.data.tab) {
-          switchTab(ev.data.tab);
+          navigateToModule(ev.data.tab);
         }
       });
     }
+
+    document.body.addEventListener('click', function (e) {
+      var notifEl = e.target.closest('.notif-item[data-notif-modulo]');
+      if (!notifEl) return;
+      var mod = notifEl.dataset.notifModulo || 'hoy';
+      UI.closeModal('notifModal');
+      navigateToModule(mod);
+    });
   }
 
   function registerServiceWorker() {
@@ -746,7 +863,12 @@
 
     window.HogarSync.init({
       getState: getState,
-      setState: function (nextState) { appState = nextState; },
+      setState: function (nextState) {
+        appState = nextState;
+        if (nextState && nextState.notificaciones) {
+          processIncomingNotifications(nextState.notificaciones);
+        }
+      },
       onLocalUpdate: function () {
         if (appState) {
           applyModulePermissions();
@@ -786,6 +908,13 @@
     });
 
     bindEvents();
+
+    if (eventAlarmTimer) clearInterval(eventAlarmTimer);
+    eventAlarmTimer = setInterval(checkDueEventAlarms, 30000);
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible') checkDueEventAlarms();
+    });
+    window.addEventListener('focus', function () { checkDueEventAlarms(); });
 
     var hashMatch = location.hash.match(/tab=([a-z]+)/i);
     if (hashMatch && hashMatch[1]) activeTab = hashMatch[1].toLowerCase();

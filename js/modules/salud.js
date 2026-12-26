@@ -15,6 +15,7 @@
   var ACTIVE_PATIENT_KEY = 'hogar_active_perfil_v1';
   var ALARM_ENABLED_KEY = 'hogar_alarm_enabled_v1';
   var TRIGGERED_KEY = 'hogar_triggered_alarms_v1';
+  var LEAD_TIME_KEY = 'hogar_alarm_lead_v1';
 
   var getState = null;
   var onDataChanged = null;
@@ -645,6 +646,7 @@
     renderPacientes();
     updatePdfHints();
     updateAlarmUI();
+    checkDueAlarms();
   }
 
   /* =========================================
@@ -799,7 +801,10 @@
      GOOGLE CALENDAR
      ========================================= */
   function getLeadMinutes() {
-    return Number((U.byId('saludLeadTime') || {}).value) || 0;
+    var saved = U.safeGet(LEAD_TIME_KEY);
+    var el = U.byId('saludLeadTime');
+    if (el && el.value !== undefined && el.value !== '') return Number(el.value) || 0;
+    return saved !== null && saved !== undefined ? (Number(saved) || 0) : 0;
   }
 
   function handleSyncMedGCal(medId) {
@@ -834,20 +839,30 @@
   /* =========================================
      ALARMAS EN VIVO EN LA APP
      ========================================= */
-  function toggleAlarms() {
-    alarmsEnabled = !alarmsEnabled;
+  function setAlarmsEnabled(enabled) {
+    alarmsEnabled = Boolean(enabled);
     U.safeSet(ALARM_ENABLED_KEY, alarmsEnabled ? '1' : '0');
     if (alarmsEnabled) {
       if ('Notification' in window && Notification.permission === 'default') {
         try { Notification.requestPermission(); } catch (e) {}
       }
+      checkDueAlarms();
+    }
+    updateAlarmUI();
+  }
+
+  function isAlarmsEnabled() {
+    return alarmsEnabled;
+  }
+
+  function toggleAlarms() {
+    setAlarmsEnabled(!alarmsEnabled);
+    if (alarmsEnabled) {
       UI.playGentleBeep();
       UI.showToast('Alertas activadas en HOGAR');
-      checkDueAlarms();
     } else {
       UI.showToast('Alertas desactivadas');
     }
-    updateAlarmUI();
   }
 
   function isPerfilFollowedByUser(perfil) {
@@ -868,13 +883,25 @@
     if (!alarmsEnabled) return;
     var s = getSaludData();
     var today = U.getTodayISO();
-    var hhmm = U.getNowHHMM();
+    var nowMs = Date.now();
+    var leadMs = getLeadMinutes() * 60000;
+    var maxCatchupMs = 60 * 60000;
+
+    // Podar alertas disparadas de días anteriores
+    var pruned = false;
+    Object.keys(triggeredAlarms).forEach(function (k) {
+      if (k.indexOf(today) === -1) { delete triggeredAlarms[k]; pruned = true; }
+    });
+    if (pruned) U.safeSet(TRIGGERED_KEY, JSON.stringify(triggeredAlarms));
 
     for (var i = 0; i < s.perfiles.length; i++) {
       var p = s.perfiles[i];
       if (!isPerfilFollowedByUser(p)) continue;
       var due = getAllActiveDoses(p).find(function (d) {
-        if (d.status !== 'pending' || d.date !== today || d.time !== hhmm) return false;
+        if (d.status !== 'pending' || d.date !== today) return false;
+        var triggerAt = d.timestamp - leadMs;
+        var maxAt = d.timestamp + maxCatchupMs;
+        if (nowMs < triggerAt || nowMs > maxAt) return false;
         return !triggeredAlarms[p.id + '_' + d.medId + '_' + d.key];
       });
       if (due) {
@@ -882,12 +909,15 @@
         triggeredAlarms[key] = true;
         U.safeSet(TRIGGERED_KEY, JSON.stringify(triggeredAlarms));
         currentAlarmDose = Object.assign({ patientId: p.id, patientName: p.nombre }, due);
-        U.byId('alarmBannerTitle').textContent = due.time + ' hs · ' + p.nombre;
-        U.byId('alarmBannerBody').innerHTML = '<strong>' + U.escapeHtml(due.medName) + '</strong> (' + U.escapeHtml(due.medDose) + ')' + (due.medNotes ? '<br>' + U.escapeHtml(due.medNotes) : '');
-        U.byId('alarmBanner').classList.add('open');
+        var bannerTitle = U.byId('alarmBannerTitle');
+        var bannerBody = U.byId('alarmBannerBody');
+        var banner = U.byId('alarmBanner');
+        if (bannerTitle) bannerTitle.textContent = due.time + ' hs · ' + p.nombre;
+        if (bannerBody) bannerBody.innerHTML = '<strong>' + U.escapeHtml(due.medName) + '</strong> (' + U.escapeHtml(due.medDose) + ')' + (due.medNotes ? '<br>' + U.escapeHtml(due.medNotes) : '');
+        if (banner) banner.classList.add('open');
         UI.playGentleBeep();
         UI.vibrateDevice();
-        UI.showLocalNotification('HOGAR · ' + due.medName, p.nombre + ' · ' + due.medDose + ' (' + due.time + ' hs)', 'salud');
+        UI.showLocalNotification('HOGAR · ' + due.medName, p.nombre + ' · ' + due.medDose + ' (' + due.time + ' hs)', 'salud', 'med-' + key);
         break;
       }
     }
@@ -1032,6 +1062,15 @@
 
     U.byId('btnAlarmToggle').addEventListener('click', toggleAlarms);
     U.byId('btnToggleAlarmFromSettings').addEventListener('click', toggleAlarms);
+    var leadEl = U.byId('saludLeadTime');
+    if (leadEl) {
+      var savedLead = U.safeGet(LEAD_TIME_KEY);
+      if (savedLead !== null && savedLead !== undefined) leadEl.value = savedLead;
+      leadEl.addEventListener('change', function (e) {
+        U.safeSet(LEAD_TIME_KEY, String(e.target.value || '0'));
+        UI.showToast('Anticipación de alarma actualizada');
+      });
+    }
     U.byId('btnSaludTestAlarm').addEventListener('click', function () {
       UI.playGentleBeep();
       UI.vibrateDevice();
@@ -1396,7 +1435,11 @@
     onDataChanged = opts.onDataChanged;
     bindEvents();
     if (alarmTimer) clearInterval(alarmTimer);
-    alarmTimer = setInterval(checkDueAlarms, 30000);
+    alarmTimer = setInterval(checkDueAlarms, 15000);
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible') checkDueAlarms();
+    });
+    window.addEventListener('focus', function () { checkDueAlarms(); });
   }
 
   function getAllPeopleDosesForRange(startISO, endISO) {
@@ -1457,6 +1500,9 @@
     openEstModal: openEstModal,
     openPerfilModal: openPerfilModal,
     getTodaySummary: getTodaySummary,
-    getAllPeopleDosesForRange: getAllPeopleDosesForRange
+    getAllPeopleDosesForRange: getAllPeopleDosesForRange,
+    setAlarmsEnabled: setAlarmsEnabled,
+    isAlarmsEnabled: isAlarmsEnabled,
+    checkDueAlarms: checkDueAlarms
   };
 })();

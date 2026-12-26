@@ -75,25 +75,53 @@
   }
 
   /* ---------- Alertas sonoras, vibración y notificación PWA ---------- */
-  function playGentleBeep() {
+  var sharedAudioCtx = null;
+
+  function unlockAudio() {
     try {
       var AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-      var ctx = new AudioCtx();
-      [523.25, 659.25, 783.99].forEach(function (f, i) {
-        var osc = ctx.createOscillator();
-        var gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.value = f;
-        var t = ctx.currentTime + i * 0.18;
-        gain.gain.setValueAtTime(0.001, t);
-        gain.gain.exponentialRampToValueAtTime(0.16, t + 0.04);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(t);
-        osc.stop(t + 0.38);
-      });
+      if (!AudioCtx) return null;
+      if (!sharedAudioCtx) sharedAudioCtx = new AudioCtx();
+      if (sharedAudioCtx.state === 'suspended' && sharedAudioCtx.resume) {
+        sharedAudioCtx.resume().catch(function () {});
+      }
+      return sharedAudioCtx;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  ['pointerdown', 'touchstart', 'keydown'].forEach(function (evtName) {
+    document.addEventListener(evtName, function () { unlockAudio(); }, { once: true, passive: true });
+  });
+
+  function playGentleBeep() {
+    try {
+      var ctx = unlockAudio();
+      if (!ctx) return;
+      var run = function () {
+        try {
+          [523.25, 659.25, 783.99].forEach(function (f, i) {
+            var osc = ctx.createOscillator();
+            var gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.value = f;
+            var t = ctx.currentTime + i * 0.18;
+            gain.gain.setValueAtTime(0.001, t);
+            gain.gain.exponentialRampToValueAtTime(0.16, t + 0.04);
+            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(t);
+            osc.stop(t + 0.38);
+          });
+        } catch (e2) {}
+      };
+      if (ctx.state === 'suspended' && ctx.resume) {
+        ctx.resume().then(run).catch(run);
+      } else {
+        run();
+      }
     } catch (e) {}
   }
 
@@ -103,25 +131,46 @@
     } catch (e) {}
   }
 
-  function showLocalNotification(title, body, modulo) {
+  function showLocalNotification(title, body, modulo, tag) {
     try {
-      if (!('Notification' in window) || Notification.permission !== 'granted') return;
-      if (navigator.serviceWorker && navigator.serviceWorker.ready) {
-        navigator.serviceWorker.ready.then(function (reg) {
-          if (reg && reg.showNotification) {
-            reg.showNotification(title, {
-              body: body,
-              icon: './icons/icon-192.png',
-              badge: './icons/icon-192.png',
-              data: { modulo: modulo || 'hoy' },
-              vibrate: [200, 100, 200]
-            });
-          }
-        }).catch(function () {});
-      } else {
-        new Notification(title, { body: body, icon: './icons/icon-192.png' });
+      if (!('Notification' in window) || Notification.permission !== 'granted') {
+        return Promise.resolve(false);
       }
-    } catch (e) {}
+      var finalTag = tag || ('hogar-' + Date.now());
+      var opts = {
+        body: body || '',
+        icon: './icons/icon-192.png',
+        badge: './icons/icon-192.png',
+        tag: finalTag,
+        renotify: true,
+        data: { modulo: modulo || 'hoy' },
+        vibrate: [220, 100, 220]
+      };
+      if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) {
+        return navigator.serviceWorker.getRegistration().then(function (reg) {
+          if (reg && reg.showNotification) {
+            return reg.showNotification(title, opts).then(function () { return true; });
+          }
+          try {
+            new Notification(title, { body: body || '', icon: './icons/icon-192.png', tag: finalTag });
+            return true;
+          } catch (eFallback) {
+            return false;
+          }
+        }).catch(function () {
+          try {
+            new Notification(title, { body: body || '', icon: './icons/icon-192.png', tag: finalTag });
+            return true;
+          } catch (e2) {
+            return false;
+          }
+        });
+      }
+      new Notification(title, { body: body || '', icon: './icons/icon-192.png', tag: finalTag });
+      return Promise.resolve(true);
+    } catch (e) {
+      return Promise.resolve(false);
+    }
   }
 
   /* ---------- Visor seguro de archivos (Drive) ---------- */
@@ -174,7 +223,7 @@
     }
     container.innerHTML = notifs.map(function (n) {
       return (
-        '<div class="notif-item ' + (n.leida ? '' : 'unread') + '">' +
+        '<div class="notif-item clickable ' + (n.leida ? '' : 'unread') + '" data-notif-modulo="' + U.escapeHtml(n.modulo || 'hoy') + '">' +
           '<div class="notif-item-head">' +
             '<span>' + U.escapeHtml(n.titulo || 'Novedad') + '</span>' +
             '<span class="text-muted" style="font-size:0.72rem">' + U.escapeHtml(U.formatDateTimeShort(n.fecha)) + '</span>' +
@@ -196,6 +245,7 @@
     applyTheme: applyTheme,
     toggleTheme: toggleTheme,
     playGentleBeep: playGentleBeep,
+    unlockAudio: unlockAudio,
     vibrateDevice: vibrateDevice,
     showLocalNotification: showLocalNotification,
     openFilePreviewModal: openFilePreviewModal,

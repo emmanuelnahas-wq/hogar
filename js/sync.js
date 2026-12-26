@@ -12,7 +12,8 @@
 
   var QUEUE_KEY = 'hogar_sync_queue_v1';
   var DEBOUNCE_MS = 4000;
-  var AUTO_REFRESH_MS = 60000;
+  var AUTO_REFRESH_MS = 45000;
+  var lastSyncAt = 0;
 
   var IMMEDIATE_ACTIONS = {
     usuarios_save: true,
@@ -763,6 +764,7 @@
         try { U.safeSet(U.CACHE_KEY, JSON.stringify(res.bootstrap)); } catch (e) {}
         if (onLocalUpdate) onLocalUpdate();
       }
+      lastSyncAt = Date.now();
       lastSyncedLabel = '● Sincronizado ' + U.getNowHHMM();
       if (queue.length > 0) {
         notifyStatus('pending', '● ' + queue.length + ' pend.');
@@ -831,6 +833,10 @@
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'hidden' && queue.length > 0) {
         flushNow(false);
+      } else if (document.visibilityState === 'visible') {
+        if (queue.length > 0 || Date.now() - lastSyncAt > 20000) {
+          flushNow(true);
+        }
       }
     });
     window.addEventListener('pagehide', function () {
