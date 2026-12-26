@@ -48,7 +48,7 @@
             <div class="brand-icon"><img src="./icons/icon-192.png" alt="HOGAR" /></div>
           </button>
           <div class="brand-meta">
-            <button type="button" class="brand-title-btn" id="btnOpenSettingsTitle" title="Configuración de HOGAR">HOGAR <span class="brand-version" id="brandVersion">v2.8</span> <span class="brand-caret">▾</span></button>
+            <button type="button" class="brand-title-btn" id="btnOpenSettingsTitle" title="Configuración de HOGAR">HOGAR <span class="brand-version" id="brandVersion">v2.9</span> <span class="brand-caret">▾</span></button>
             <span class="header-sync-mini" id="headerSyncText" title="Toca para sincronizar">● Al día</span>
           </div>
         </div>
@@ -242,6 +242,7 @@
             <select id="saludAntFilter" class="form-control" style="max-width:195px">
               <option value="Todos">Todos los registros</option>
               <option value="Cita médica">🩺 Citas médicas</option>
+              <option value="Internación">🏥 Internaciones</option>
               <option value="Medicación">💊 Medicación</option>
               <option value="Estudio">🧪 Estudios</option>
               <option value="Condición">Condición crónica</option>
@@ -557,6 +558,7 @@
           <div class="form-group"><label for="medStartDate">Fecha inicial *</label><input type="date" id="medStartDate" class="form-control" required /></div>
           <div class="form-group"><label for="medStartTime">Hora inicial *</label><input type="time" id="medStartTime" class="form-control" required /></div>
           <div class="form-group full"><label for="medMotivo">Motivo</label><input type="text" id="medMotivo" class="form-control" list="saludMotivosDatalist" placeholder="Opcional · Ej: Faringitis, Hipertensión" /></div>
+          <div class="form-group full hidden" id="medInternacionWrap"><label for="medInternacion">Internación asociada</label><select id="medInternacion" class="form-control"></select></div>
           <div class="form-group full"><label class="check-row"><input type="checkbox" id="medCronico" /> Tratamiento crónico / uso continuo</label></div>
           <div class="form-group full"><label for="medNotes">Indicaciones</label><textarea id="medNotes" class="form-control"></textarea></div>
         </div>
@@ -613,6 +615,7 @@
             <label for="antTipo">Tipo</label>
             <select id="antTipo" class="form-control">
               <option value="Cita médica">Cita médica</option>
+              <option value="Internación">Internación</option>
               <option value="Condición">Condición crónica</option>
               <option value="Cirugía">Cirugía</option>
               <option value="Vacuna">Vacuna</option>
@@ -620,7 +623,8 @@
               <option value="Otro">Otro</option>
             </select>
           </div>
-          <div class="form-group"><label for="antFecha">Fecha</label><input type="date" id="antFecha" class="form-control" /></div>
+          <div class="form-group"><label for="antFecha" id="antFechaLabel">Fecha</label><input type="date" id="antFecha" class="form-control" /></div>
+          <div class="form-group hidden" id="antFechaFinWrap"><label for="antFechaFin">Fecha de alta (opcional)</label><input type="date" id="antFechaFin" class="form-control" /></div>
           <div class="form-group" id="antHoraWrap"><label for="antHora">Hora</label><input type="time" id="antHora" class="form-control" /></div>
           <div class="form-group full"><label for="antMotivo">Motivo</label><input type="text" id="antMotivo" class="form-control" list="saludMotivosDatalist" placeholder="Opcional · Ej: Faringitis, Control anual" /></div>
           <div class="form-group full"><label for="antTitulo">Título *</label><input type="text" id="antTitulo" class="form-control" required placeholder="Ej: Consulta clínica, Pediatra..." /></div>
@@ -660,6 +664,7 @@
           </div>
           <div class="form-group"><label for="estFecha">Fecha</label><input type="date" id="estFecha" class="form-control" /></div>
           <div class="form-group full"><label for="estMotivo">Motivo</label><input type="text" id="estMotivo" class="form-control" list="saludMotivosDatalist" placeholder="Opcional · Ej: Faringitis, Control anual" /></div>
+          <div class="form-group full hidden" id="estInternacionWrap"><label for="estInternacion">Internación asociada</label><select id="estInternacion" class="form-control"></select></div>
           <div class="form-group full"><label for="estInstitucion">Institución / Obra social / Emisor</label><input type="text" id="estInstitucion" class="form-control" /></div>
           <div class="form-group full"><label for="estResumen">Resumen / Nº afiliado / Notas</label><textarea id="estResumen" class="form-control"></textarea></div>
           <div class="form-group full"><label for="estArchivoInput">Foto o PDF (Drive)</label><input type="file" id="estArchivoInput" class="form-control" accept="image/*,.pdf" /><div class="text-muted" id="estArchivoHint"></div></div>
