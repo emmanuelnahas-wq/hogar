@@ -69,7 +69,15 @@
       ? '❌ Bloqueadas (habilitar en ajustes del navegador)'
       : '⚠️ Sin activar aún';
     var appAlarmOn = window.SaludModule && window.SaludModule.isAlarmsEnabled && window.SaludModule.isAlarmsEnabled();
-    var fcmOn = Boolean(st.features && st.features.fcmPush);
+    var fcmBackendOn = Boolean(st.features && st.features.fcmPush);
+    var fcmClientOn = Boolean(window.HogarPush && window.HogarPush.isClientConfigured());
+    var fcmRegistered = Boolean(window.HogarPush && window.HogarPush.isRegistered());
+    var fcmReady = fcmBackendOn && fcmClientOn && fcmRegistered;
+    var fcmStatusLabel = fcmReady
+      ? '✅ Push activo (funciona con la app cerrada)'
+      : (fcmBackendOn && fcmClientOn)
+      ? '⚠️ Firebase listo — falta vincular este celular'
+      : '⏳ Pendiente de vincular proyecto Firebase';
 
     U.byId('myProfileCard').innerHTML =
       '<div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:0.85rem">' +
@@ -85,7 +93,7 @@
       '<div class="notif-diag-box">' +
         '<div><strong>Notificaciones del celular:</strong> ' + permLabel + '</div>' +
         '<div><strong>Alertas internas en la app:</strong> ' + (appAlarmOn ? '🔔 Activas' : '🔕 Desactivadas') + '</div>' +
-        '<div><strong>Entrega:</strong> ' + (fcmOn ? '✅ Push en segundo plano (FCM)' : 'ℹ️ Avisos en vivo con la app abierta + Email diario') + '</div>' +
+        '<div><strong>Push (app cerrada):</strong> ' + fcmStatusLabel + '</div>' +
       '</div>' +
       '<div class="form-grid">' +
         '<label class="check-row"><input type="checkbox" id="prefNotifEmail"' + (me.notif_email ? ' checked' : '') + ' /> Resumen diario por email (8:00 hs)</label>' +
@@ -98,6 +106,12 @@
         (notifPerm === 'granted'
           ? '<button type="button" class="btn btn-sm btn-outline" id="btnTestDeviceNotif">🔔 Probar aviso</button>'
           : '<button type="button" class="btn btn-sm btn-outline" id="btnEnableDeviceNotif">🔔 Activar en este celular</button>') +
+        (notifPerm === 'granted' && fcmClientOn && !fcmRegistered
+          ? '<button type="button" class="btn btn-sm btn-teal" id="btnRegisterFcmDevice">📲 Vincular Push</button>'
+          : '') +
+        (fcmReady
+          ? '<button type="button" class="btn btn-sm btn-teal" id="btnTestServerPush">📡 Probar Push</button>'
+          : '') +
         (deferredInstallPrompt ? '<button type="button" class="btn btn-sm btn-teal" id="btnInstallPwa">📲 Instalar HOGAR</button>' : '') +
       '</div>';
 
@@ -126,21 +140,62 @@
           UI.showToast('Este navegador no admite notificaciones.');
           return;
         }
-        Notification.requestPermission().then(function (perm) {
-          if (perm === 'granted') {
-            if (window.SaludModule && window.SaludModule.setAlarmsEnabled && !window.SaludModule.isAlarmsEnabled()) {
-              window.SaludModule.setAlarmsEnabled(true);
-            }
-            UI.playGentleBeep();
-            UI.vibrateDevice();
-            UI.showLocalNotification('HOGAR', 'Las alertas y notificaciones están activadas en este dispositivo.', 'hoy', 'test-enable');
-            UI.showToast('Notificaciones habilitadas en este dispositivo');
-          } else if (perm === 'denied') {
-            UI.showToast('Permiso bloqueado. Habilítalo en los ajustes del navegador/sitio.', 4200);
-          } else {
-            UI.showToast('No se otorgó el permiso de notificaciones');
+        var flow = (window.HogarPush && window.HogarPush.isClientConfigured())
+          ? window.HogarPush.enableAndRegister()
+          : Notification.requestPermission().then(function (perm) {
+              if (perm !== 'granted') {
+                var e = new Error(perm === 'denied' ? 'Permiso bloqueado. Habilítalo en los ajustes del navegador/sitio.' : 'No se otorgó el permiso de notificaciones');
+                throw e;
+              }
+              return { ok: true, localOnly: true };
+            });
+
+        flow.then(function (res) {
+          if (window.SaludModule && window.SaludModule.setAlarmsEnabled && !window.SaludModule.isAlarmsEnabled()) {
+            window.SaludModule.setAlarmsEnabled(true);
           }
+          UI.playGentleBeep();
+          UI.vibrateDevice();
+          UI.showLocalNotification('HOGAR', res && res.localOnly ? 'Alertas activadas en este dispositivo.' : '¡Push en segundo plano vinculado!', 'hoy', 'test-enable');
+          UI.showToast(res && res.localOnly ? 'Notificaciones habilitadas en este dispositivo' : '¡Push FCM activado en este celular!');
+        }).catch(function (err) {
+          UI.showToast((err && err.message) || 'No se pudieron activar las notificaciones', 4200);
+        }).finally(function () {
           render();
+        });
+      });
+    }
+
+    var regFcmBtn = U.byId('btnRegisterFcmDevice');
+    if (regFcmBtn) {
+      regFcmBtn.addEventListener('click', function () {
+        regFcmBtn.disabled = true;
+        UI.showToast('Vinculando dispositivo a Firebase...');
+        window.HogarPush.registerToken().then(function () {
+          UI.showToast('¡Dispositivo vinculado para Push con app cerrada!');
+        }).catch(function (err) {
+          UI.showToast((err && err.message) || 'No se pudo vincular Push', 4200);
+        }).finally(function () {
+          render();
+        });
+      });
+    }
+
+    var testPushBtn = U.byId('btnTestServerPush');
+    if (testPushBtn) {
+      testPushBtn.addEventListener('click', function () {
+        testPushBtn.disabled = true;
+        UI.showToast('Enviando push desde el servidor...');
+        API.apiCall('push_test', {}).then(function (res) {
+          if (res && res.ok) {
+            UI.showToast('Push enviado a ' + res.sent + ' dispositivo(s)');
+          } else {
+            UI.showToast((res && res.error) || 'No se pudo enviar el push', 4500);
+          }
+        }).catch(function (err) {
+          UI.showToast((err && err.message) || 'Error probando Push', 4500);
+        }).finally(function () {
+          testPushBtn.disabled = false;
         });
       });
     }

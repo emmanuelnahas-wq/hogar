@@ -3,7 +3,7 @@
  * Cacheo offline con estrategia network-first para actualizaciones rápidas + soporte Push.
  */
 
-const CACHE_NAME = 'hogar-shell-v9';
+const CACHE_NAME = 'hogar-shell-v10';
 const APP_SHELL = [
   './',
   './index.html',
@@ -25,6 +25,7 @@ const APP_SHELL = [
   './js/modules/mantenimiento.js',
   './js/modules/gastos.js',
   './js/modules/usuarios.js',
+  './js/push.js',
   './js/app.js'
 ];
 
@@ -116,6 +117,8 @@ self.addEventListener('push', function (event) {
       body: payload.body,
       icon: './icons/icon-192.png',
       badge: './icons/icon-192.png',
+      tag: (payload.data && payload.data.notifId) || ('hogar-push-' + Date.now()),
+      renotify: true,
       data: payload.data,
       vibrate: [200, 100, 200]
     })

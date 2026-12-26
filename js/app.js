@@ -21,6 +21,29 @@
   var SEEN_NOTIFS_KEY = 'hogar_seen_notifs_v1';
   var TRIGGERED_EVENTS_KEY = 'hogar_triggered_events_v1';
   var eventAlarmTimer = null;
+  var pushInitialized = false;
+
+  function initPushIfReady() {
+    if (pushInitialized || !window.HogarPush) return;
+    pushInitialized = true;
+    window.HogarPush.init({
+      onForegroundMessage: function (payload) {
+        var notif = (payload && payload.notification) || {};
+        var data = (payload && payload.data) || {};
+        var title = notif.title || data.title || 'HOGAR';
+        var body = notif.body || data.body || '';
+        var mod = data.modulo || 'hoy';
+        UI.showToast('🔔 ' + title + (body ? ' — ' + body : ''), 4500);
+        UI.playGentleBeep();
+        UI.vibrateDevice();
+        UI.showLocalNotification(title, body, mod, data.notifId || ('fcm-' + Date.now()));
+        syncFromServer(false);
+      },
+      onStatusChange: function () {
+        if (window.UsuariosModule) window.UsuariosModule.render();
+      }
+    });
+  }
 
   function navigateToModule(mod) {
     var m = String(mod || 'hoy').toLowerCase();
@@ -209,6 +232,7 @@
     installBackGuard();
     applyModulePermissions();
     renderAll();
+    initPushIfReady();
   }
 
   function applyModulePermissions() {
