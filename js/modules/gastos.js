@@ -49,6 +49,16 @@
     });
   }
 
+  function getRecentMovements(limit) {
+    var max = limit || 25;
+    return getGastos().slice().sort(function (a, b) {
+      var da = String(a.fecha_pago || a.fecha_vencimiento || String(a.actualizado_en || '').slice(0, 10) || '');
+      var db = String(b.fecha_pago || b.fecha_vencimiento || String(b.actualizado_en || '').slice(0, 10) || '');
+      if (db !== da) return db.localeCompare(da);
+      return String(b.actualizado_en || '').localeCompare(String(a.actualizado_en || ''));
+    }).slice(0, max);
+  }
+
   function render() {
     var dObj = U.fromISO(currentMonth + '-01');
     U.byId('gastosMonthLabel').textContent = dObj.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
@@ -64,6 +74,8 @@
 
     monthItems.forEach(function (g) {
       var monto = Number(g.monto) || 0;
+      var isIngreso = g.tipo === 'Ingreso';
+      if (isIngreso) return;
       // Para el KPI rápido sumamos montos ARS (o general)
       totalMes += monto;
       if (g.estado === 'pagado') totalPag += monto;
@@ -98,6 +110,7 @@
     var filtered = monthItems.filter(function (g) {
       if (activeFilter === 'vencimientos') return g.tipo === 'Vencimiento';
       if (activeFilter === 'gastos') return g.tipo === 'Gasto';
+      if (activeFilter === 'ingresos') return g.tipo === 'Ingreso';
       if (activeFilter === 'pendientes') return g.estado === 'pendiente';
       return true;
     }).sort(function (a, b) {
@@ -114,19 +127,22 @@
 
     grid.innerHTML = filtered.map(function (g) {
       var isPaid = g.estado === 'pagado';
-      var d = !isPaid && g.fecha_vencimiento ? U.daysUntil(g.fecha_vencimiento) : null;
+      var isIngreso = g.tipo === 'Ingreso';
+      var d = !isPaid && !isIngreso && g.fecha_vencimiento ? U.daysUntil(g.fecha_vencimiento) : null;
       var overdue = d !== null && d < 0;
       return (
         '<div class="card">' +
           '<div class="card-header" style="margin-bottom:0.35rem">' +
             '<div><div style="font-weight:800">' + U.escapeHtml(g.concepto) + '</div>' +
             '<div class="text-muted">' + U.escapeHtml(g.categoria || 'Hogar') +
-              (g.fecha_vencimiento ? ' · Vence ' + U.formatDateEs(g.fecha_vencimiento) : '') +
-              (isPaid && g.fecha_pago ? ' · Pagado ' + U.formatDateEs(g.fecha_pago) : '') +
+              (g.fecha_vencimiento ? (isIngreso ? ' · ' : ' · Vence ') + U.formatDateEs(g.fecha_vencimiento) : '') +
+              (isPaid && g.fecha_pago && !isIngreso ? ' · Pagado ' + U.formatDateEs(g.fecha_pago) : '') +
             '</div></div>' +
             '<div style="text-align:right">' +
-              '<div style="font-weight:900;font-size:1.05rem">' + U.formatCurrency(g.monto, g.moneda) + '</div>' +
-              '<span class="badge ' + (isPaid ? 'badge-taken' : overdue ? 'badge-skipped' : 'badge-warning') + '">' + (isPaid ? 'Pagado' : overdue ? 'Vencido' : 'Pendiente') + '</span>' +
+              '<div style="font-weight:900;font-size:1.05rem;' + (isIngreso ? 'color:var(--success)' : '') + '">' + (isIngreso ? '+ ' : '') + U.formatCurrency(g.monto, g.moneda) + '</div>' +
+              (isIngreso
+                ? '<span class="badge badge-teal">Ingreso</span>'
+                : '<span class="badge ' + (isPaid ? 'badge-taken' : overdue ? 'badge-skipped' : 'badge-warning') + '">' + (isPaid ? 'Pagado' : overdue ? 'Vencido' : 'Pendiente') + '</span>') +
             '</div>' +
           '</div>' +
           (isPaid ? '<div class="text-muted" style="font-size:0.8rem;margin-bottom:0.55rem">Pagó: ' + U.escapeHtml(getUserLabel(g.pagado_por)) + '</div>' : '') +
@@ -270,6 +286,7 @@
     init: init,
     render: render,
     openGastoModal: openGastoModal,
-    getUpcomingPayments: getUpcomingPayments
+    getUpcomingPayments: getUpcomingPayments,
+    getRecentMovements: getRecentMovements
   };
 })();

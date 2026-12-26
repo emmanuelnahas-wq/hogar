@@ -161,7 +161,7 @@
       totalDoses: totalDoses,
       takenDoses: takenDoses,
       pendingCount: pendingList.length,
-      nextDoses: pendingList.slice(0, 4)
+      nextDoses: pendingList
     };
   }
 

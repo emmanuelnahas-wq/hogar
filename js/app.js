@@ -306,30 +306,77 @@
       }).join('');
     }
 
-    // Mis tareas y próximos eventos
+    // Mis tareas y eventos del día (con tilde para realizar/deshacer)
     var agHtml = '';
+    var todayISO = U.getTodayISO();
     if (hasAccess('agenda')) {
       aSummary.misTareas.forEach(function (t) {
-        agHtml += '<div style="margin-bottom:0.45rem;font-size:0.86rem">✅ <strong>' + U.escapeHtml(t.titulo) + '</strong>' + (t.fecha_limite ? ' <span class="text-muted">(' + U.formatDateEs(t.fecha_limite) + ')</span>' : '') + '</div>';
+        var isDone = t.estado === 'hecha';
+        var nextState = isDone ? 'pendiente' : 'hecha';
+        var fl = t.fecha_limite ? String(t.fecha_limite).slice(0, 10) : '';
+        var overdue = !isDone && fl && fl < todayISO;
+        var dateTag = fl ? ' <span class="' + (overdue ? 'status-dot-danger' : 'text-muted') + '">(' + (overdue ? 'Vencida ' : '') + U.formatDateEs(fl) + ')</span>' : '';
+        agHtml +=
+          '<div class="hoy-agenda-row' + (isDone ? ' done' : '') + '">' +
+            '<button type="button" class="hoy-check-btn' + (isDone ? ' checked' : '') + '" data-agenda-action="toggle-tarea" data-id="' + U.escapeHtml(t.id) + '" data-state="' + nextState + '" aria-label="' + (isDone ? 'Marcar pendiente' : 'Marcar realizada') + '">' + (isDone ? '✓' : '') + '</button>' +
+            '<div class="hoy-agenda-text" data-agenda-action="toggle-tarea" data-id="' + U.escapeHtml(t.id) + '" data-state="' + nextState + '"><strong>' + U.escapeHtml(t.titulo) + '</strong>' + dateTag + '</div>' +
+          '</div>';
       });
       aSummary.proximosEventos.forEach(function (ev) {
-        agHtml += '<div style="margin-bottom:0.45rem;font-size:0.86rem">📅 <strong>' + U.escapeHtml(ev.titulo) + '</strong> <span class="text-muted">(' + U.formatDateEs(ev.fecha_inicio) + (ev.hora_inicio ? ' ' + ev.hora_inicio : '') + ')</span></div>';
+        agHtml +=
+          '<div class="hoy-agenda-row">' +
+            '<span class="hoy-row-icon">📅</span>' +
+            '<div class="hoy-agenda-text"><strong>' + U.escapeHtml(ev.titulo) + '</strong>' +
+              (ev.hora_inicio || ev.lugar ? ' <span class="text-muted">(' + [ev.hora_inicio ? U.escapeHtml(ev.hora_inicio) + ' hs' : '', ev.lugar ? U.escapeHtml(ev.lugar) : ''].filter(Boolean).join(' · ') + ')</span>' : '') +
+            '</div>' +
+          '</div>';
       });
     }
-    U.byId('hoyAgendaBody').innerHTML = agHtml || '<div class="text-muted">Sin tareas ni eventos próximos.</div>';
+    U.byId('hoyAgendaBody').innerHTML = agHtml || '<div class="text-muted">Sin tareas ni eventos para hoy.</div>';
 
     // Vencimientos próximos (pagos + mantenimiento/seguro/VTV)
     var vencHtml = '';
-    gAlerts.slice(0, 4).forEach(function (g) {
-      vencHtml += '<div style="margin-bottom:0.45rem;font-size:0.86rem">💸 <strong>' + U.escapeHtml(g.title) + '</strong> · <span class="' + (g.level === 'danger' ? 'status-dot-danger' : 'status-dot-warn') + '">' + U.escapeHtml(g.detail) + '</span></div>';
+    gAlerts.forEach(function (g) {
+      vencHtml += '<div class="hoy-list-row">💸 <strong>' + U.escapeHtml(g.title) + '</strong> · <span class="' + (g.level === 'danger' ? 'status-dot-danger' : 'status-dot-warn') + '">' + U.escapeHtml(g.detail) + '</span></div>';
     });
-    mAlerts.slice(0, 4).forEach(function (m) {
-      vencHtml += '<div style="margin-bottom:0.45rem;font-size:0.86rem">🚗 <strong>' + U.escapeHtml(m.title) + '</strong> · <span class="' + (m.level === 'danger' ? 'status-dot-danger' : 'status-dot-warn') + '">' + U.escapeHtml(m.detail) + '</span></div>';
+    mAlerts.forEach(function (m) {
+      vencHtml += '<div class="hoy-list-row">🚗 <strong>' + U.escapeHtml(m.title) + '</strong> · <span class="' + (m.level === 'danger' ? 'status-dot-danger' : 'status-dot-warn') + '">' + U.escapeHtml(m.detail) + '</span></div>';
     });
     U.byId('hoyVencimientosBody').innerHTML = vencHtml || '<div class="text-muted">Sin vencimientos cercanos.</div>';
 
-    // Últimas 3 novedades
-    var recent = (appState.notificaciones || []).slice(0, 3);
+    // Movimientos recientes (últimos gastos/ingresos)
+    var movBox = U.byId('hoyMovimientosBody');
+    if (movBox) {
+      if (!hasAccess('gastos') || !window.GastosModule || !window.GastosModule.getRecentMovements) {
+        movBox.innerHTML = '<div class="text-muted">Sin acceso al módulo Gastos.</div>';
+      } else {
+        var movs = window.GastosModule.getRecentMovements(25);
+        movBox.innerHTML = movs.length
+          ? movs.map(function (g) {
+              var isIngreso = g.tipo === 'Ingreso';
+              var fecha = g.fecha_pago || g.fecha_vencimiento || '';
+              return (
+                '<div class="hoy-mov-row">' +
+                  '<div class="hoy-mov-left">' +
+                    '<div class="hoy-mov-title">' + (isIngreso ? '📈 ' : '💸 ') + U.escapeHtml(g.concepto) + '</div>' +
+                    '<div class="text-muted" style="font-size:0.75rem">' +
+                      U.escapeHtml(g.categoria || 'Hogar') +
+                      (fecha ? ' · ' + U.formatDateEs(fecha) : '') +
+                      (!isIngreso && g.estado !== 'pagado' ? ' · <span class="badge badge-warning" style="font-size:0.65rem;padding:0.08rem 0.35rem">Pendiente</span>' : '') +
+                    '</div>' +
+                  '</div>' +
+                  '<div class="mov-amount ' + (isIngreso ? 'income' : 'expense') + '">' +
+                    (isIngreso ? '+ ' : '− ') + U.formatCurrency(g.monto, g.moneda) +
+                  '</div>' +
+                '</div>'
+              );
+            }).join('')
+          : '<div class="text-muted">Sin movimientos registrados aún.</div>';
+      }
+    }
+
+    // Últimas novedades (scroll al superar 4)
+    var recent = (appState.notificaciones || []).slice(0, 25);
     U.byId('hoyRecentNotifs').innerHTML = recent.length
       ? recent.map(function (n) {
           return (
@@ -558,6 +605,12 @@
     U.byId('qaEstudio').addEventListener('click', function () {
       switchTab('salud'); window.SaludModule.switchSubtab('estudios'); window.SaludModule.openEstModal();
     });
+    var btnGoGastos = U.byId('btnHoyGoGastos');
+    if (btnGoGastos) {
+      btnGoGastos.addEventListener('click', function () {
+        switchTab('hogar'); switchHogarSubtab('gastos');
+      });
+    }
 
     U.byId('btnOpenConnectModal').addEventListener('click', function () {
       var cfg = U.getRuntimeConfig();

@@ -48,7 +48,7 @@
             <div class="brand-icon"><img src="./icons/icon-192.png" alt="HOGAR" /></div>
           </button>
           <div class="brand-meta">
-            <button type="button" class="brand-title-btn" id="btnOpenSettingsTitle" title="Configuración de HOGAR">HOGAR <span class="brand-caret">▾</span></button>
+            <button type="button" class="brand-title-btn" id="btnOpenSettingsTitle" title="Configuración de HOGAR">HOGAR <span class="brand-version" id="brandVersion">v2.4</span> <span class="brand-caret">▾</span></button>
             <span class="header-sync-mini" id="headerSyncText" title="Toca para sincronizar">● Al día</span>
           </div>
         </div>
@@ -131,24 +131,33 @@
         </div>
 
         <div class="card">
-          <div class="card-header"><div class="card-title">Próximas tomas de hoy</div></div>
-          <div id="hoyNextDosesList" class="dose-list"></div>
+          <div class="card-header"><div class="card-title">Medicación próxima</div></div>
+          <div id="hoyNextDosesList" class="dose-list hoy-scroll-box hoy-scroll-doses"></div>
         </div>
 
         <div class="cards-grid mt-1">
           <div class="card">
             <div class="card-header"><div class="card-title">Mis tareas y eventos</div></div>
-            <div id="hoyAgendaBody"></div>
+            <div id="hoyAgendaBody" class="hoy-scroll-box"></div>
           </div>
           <div class="card">
             <div class="card-header"><div class="card-title">Vencimientos próximos</div></div>
-            <div id="hoyVencimientosBody"></div>
+            <div id="hoyVencimientosBody" class="hoy-scroll-box"></div>
           </div>
         </div>
 
-        <div class="card mt-1">
-          <div class="card-header"><div class="card-title">Últimas novedades</div></div>
-          <div id="hoyRecentNotifs"></div>
+        <div class="cards-grid mt-1">
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Movimientos recientes</div>
+              <button type="button" class="btn btn-sm btn-outline" id="btnHoyGoGastos">Ver todos</button>
+            </div>
+            <div id="hoyMovimientosBody" class="hoy-scroll-box"></div>
+          </div>
+          <div class="card">
+            <div class="card-header"><div class="card-title">Últimas novedades</div></div>
+            <div id="hoyRecentNotifs" class="hoy-scroll-box"></div>
+          </div>
         </div>
       </section>
 
@@ -479,6 +488,7 @@
               <option value="todos">Todos</option>
               <option value="vencimientos">Vencimientos</option>
               <option value="gastos">Gastos diarios</option>
+              <option value="ingresos">Ingresos</option>
               <option value="pendientes">Pendientes</option>
             </select>
             <button type="button" class="btn btn-sm btn-primary" id="btnGastosAdd">+ Gasto / Pago</button>
@@ -837,7 +847,7 @@
       <form id="gastoForm">
         <input type="hidden" id="gasId" />
         <div class="form-grid">
-          <div class="form-group"><label for="gasTipo">Tipo</label><select id="gasTipo" class="form-control"><option value="Gasto">Gasto diario</option><option value="Vencimiento">Vencimiento / Servicio</option></select></div>
+          <div class="form-group"><label for="gasTipo">Tipo</label><select id="gasTipo" class="form-control"><option value="Gasto">Gasto diario</option><option value="Vencimiento">Vencimiento / Servicio</option><option value="Ingreso">Ingreso</option></select></div>
           <div class="form-group"><label for="gasEstado">Estado</label><select id="gasEstado" class="form-control"><option value="pagado">Pagado</option><option value="pendiente">Pendiente</option></select></div>
           <div class="form-group full"><label for="gasConcepto">Concepto *</label><input type="text" id="gasConcepto" class="form-control" required placeholder="Ej: Luz, Supermercado, Seguro auto" /></div>
           <div class="form-group"><label for="gasCategoria">Categoría</label><select id="gasCategoria" class="form-control"><option value="Hogar">Hogar</option><option value="Servicios">Servicios</option><option value="Comida">Comida / Súper</option><option value="Vehículo">Vehículo</option><option value="Salud">Salud</option><option value="Impuestos">Impuestos</option><option value="Otros">Otros</option></select></div>

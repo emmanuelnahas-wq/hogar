@@ -61,22 +61,34 @@
     var data = getAgendaData();
     var me = getUserEmail();
     var today = U.getTodayISO();
-    var pendingTareas = data.tareas.filter(function (t) {
-      return t.estado !== 'hecha' && (!t.asignado_a || String(t.asignado_a).toLowerCase() === me);
+    var hoyTareas = data.tareas.filter(function (t) {
+      var assignedToMe = !t.asignado_a || String(t.asignado_a).toLowerCase() === me;
+      if (!assignedToMe) return false;
+      var fl = String(t.fecha_limite || '').slice(0, 10);
+      var upd = String(t.actualizado_en || '').slice(0, 10);
+      if (fl === today) return true;
+      if (t.estado !== 'hecha' && (!fl || fl < today)) return true;
+      if (t.estado === 'hecha' && upd === today) return true;
+      return false;
     }).sort(function (a, b) {
+      var aDone = a.estado === 'hecha' ? 1 : 0;
+      var bDone = b.estado === 'hecha' ? 1 : 0;
+      if (aDone !== bDone) return aDone - bDone;
       return String(a.fecha_limite || '9999').localeCompare(String(b.fecha_limite || '9999'));
     });
 
-    var nextEventos = data.eventos.filter(function (ev) {
-      return String(ev.fecha_inicio || '') >= today;
+    var hoyEventos = data.eventos.filter(function (ev) {
+      var fi = String(ev.fecha_inicio || '').slice(0, 10);
+      var ff = String(ev.fecha_fin || fi).slice(0, 10);
+      return fi && fi <= today && ff >= today;
     }).sort(function (a, b) {
-      return String(a.fecha_inicio + (a.hora_inicio || '')).localeCompare(String(b.fecha_inicio + (b.hora_inicio || '')));
+      return String(a.hora_inicio || '').localeCompare(String(b.hora_inicio || ''));
     });
 
     return {
       totalPendientes: data.tareas.filter(function (t) { return t.estado !== 'hecha'; }).length,
-      misTareas: pendingTareas.slice(0, 4),
-      proximosEventos: nextEventos.slice(0, 4)
+      misTareas: hoyTareas,
+      proximosEventos: hoyEventos
     };
   }
 

@@ -470,7 +470,10 @@
         break;
       case 'tareas_setEstado': {
         var tar = st.agenda.tareas.find(function (x) { return x.id === p.id; });
-        if (tar) tar.estado = p.estado;
+        if (tar) {
+          tar.estado = p.estado;
+          tar.actualizado_en = nowIso;
+        }
         break;
       }
       case 'tareas_delete':
