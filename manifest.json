@@ -2,8 +2,9 @@
   "name": "HOGAR",
   "short_name": "HOGAR",
   "description": "Organizador integral del hogar: salud, agenda, listas, mantenimiento y gastos.",
-  "start_url": "./",
-  "scope": "./",
+  "id": "/hogar/",
+  "start_url": "/hogar/",
+  "scope": "/hogar/",
   "display": "standalone",
   "orientation": "portrait-primary",
   "background_color": "#f1f5f9",
@@ -11,16 +12,28 @@
   "lang": "es",
   "icons": [
     {
-      "src": "./icons/icon-192.png",
+      "src": "/hogar/icons/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
-      "src": "./icons/icon-512.png",
+      "src": "/hogar/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/hogar/icons/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/hogar/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ],
   "shortcuts": [
@@ -28,22 +41,43 @@
       "name": "Nuevo gasto / pago",
       "short_name": "+ Gasto",
       "description": "Registrar un nuevo gasto, vencimiento o ingreso",
-      "url": "./?shortcut=gasto",
-      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+      "url": "/hogar/?shortcut=gasto",
+      "icons": [
+        {
+          "src": "/hogar/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png",
+          "purpose": "any"
+        }
+      ]
     },
     {
       "name": "Nueva tarea",
       "short_name": "+ Tarea",
       "description": "Crear una nueva tarea familiar",
-      "url": "./?shortcut=tarea",
-      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+      "url": "/hogar/?shortcut=tarea",
+      "icons": [
+        {
+          "src": "/hogar/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png",
+          "purpose": "any"
+        }
+      ]
     },
     {
       "name": "Agregar a lista",
       "short_name": "+ A lista",
       "description": "Abrir Listas y agregar un ítem rápido",
-      "url": "./?shortcut=lista",
-      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+      "url": "/hogar/?shortcut=lista",
+      "icons": [
+        {
+          "src": "/hogar/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png",
+          "purpose": "any"
+        }
+      ]
     }
   ]
 }
