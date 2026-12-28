@@ -22,6 +22,47 @@
   var TRIGGERED_EVENTS_KEY = 'hogar_triggered_events_v1';
   var eventAlarmTimer = null;
   var pushInitialized = false;
+  var pendingShortcut = '';
+
+  function readInitialShortcut() {
+    try {
+      var params = new URLSearchParams(location.search || '');
+      var sc = (params.get('shortcut') || '').toLowerCase();
+      if (!sc) {
+        var m = String(location.hash || '').match(/shortcut=([a-z]+)/i);
+        if (m && m[1]) sc = m[1].toLowerCase();
+      }
+      if (sc === 'gasto' || sc === 'tarea' || sc === 'lista') {
+        pendingShortcut = sc;
+      }
+    } catch (e) {}
+  }
+
+  function consumePendingShortcut() {
+    if (!pendingShortcut) return;
+    var sc = pendingShortcut;
+    pendingShortcut = '';
+    try {
+      if (location.search && window.history && window.history.replaceState) {
+        history.replaceState(history.state, '', location.pathname);
+      }
+    } catch (e) {}
+    if (sc === 'gasto' && hasAccess('gastos') && window.GastosModule) {
+      switchTab('hogar');
+      switchHogarSubtab('gastos');
+      window.GastosModule.openGastoModal();
+    } else if (sc === 'tarea' && hasAccess('agenda') && window.AgendaModule) {
+      switchTab('agenda');
+      window.AgendaModule.switchSubtab('tareas');
+      window.AgendaModule.openTareaModal();
+    } else if (sc === 'lista' && hasAccess('listas')) {
+      switchTab('listas');
+      setTimeout(function () {
+        var inp = U.byId('listaQuickText');
+        if (inp) inp.focus();
+      }, 180);
+    }
+  }
 
   function initPushIfReady() {
     if (pushInitialized || !window.HogarPush) return;
@@ -229,9 +270,10 @@
     U.byId('authScreen').classList.add('hidden');
     U.byId('appShell').classList.remove('hidden');
     document.body.classList.add('app-active');
-    installBackGuard();
     applyModulePermissions();
     renderAll();
+    consumePendingShortcut();
+    installBackGuard();
     initPushIfReady();
   }
 
@@ -960,6 +1002,7 @@
 
     var hashMatch = location.hash.match(/tab=([a-z]+)/i);
     if (hashMatch && hashMatch[1]) activeTab = hashMatch[1].toLowerCase();
+    readInitialShortcut();
 
     var session = API.getSession();
     if (session && session.mode === 'demo') {

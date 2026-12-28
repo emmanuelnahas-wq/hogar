@@ -22,5 +22,28 @@
       "type": "image/png",
       "purpose": "any maskable"
     }
+  ],
+  "shortcuts": [
+    {
+      "name": "Nuevo gasto / pago",
+      "short_name": "+ Gasto",
+      "description": "Registrar un nuevo gasto, vencimiento o ingreso",
+      "url": "./?shortcut=gasto",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Nueva tarea",
+      "short_name": "+ Tarea",
+      "description": "Crear una nueva tarea familiar",
+      "url": "./?shortcut=tarea",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Agregar a lista",
+      "short_name": "+ A lista",
+      "description": "Abrir Listas y agregar un ítem rápido",
+      "url": "./?shortcut=lista",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
   ]
 }

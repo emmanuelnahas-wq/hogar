@@ -3,7 +3,7 @@
  * Cacheo offline con estrategia network-first para actualizaciones rápidas + soporte Push.
  */
 
-const CACHE_NAME = 'hogar-shell-v16';
+const CACHE_NAME = 'hogar-shell-v17';
 const APP_SHELL = [
   './',
   './index.html',
