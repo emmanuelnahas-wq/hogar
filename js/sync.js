@@ -905,26 +905,32 @@
         var tCopy = Object.assign({
           creado_por: me, actualizado_en: nowIso, activo: true,
           monto_inicial: 0, cuotas_total: 0, cuotas_pagadas_inicial: 0,
-          monto_cuota: 0, dia_vencimiento: 0, color: '#d97706', notas: ''
+          monto_cuota: 0, dia_vencimiento: 0, tasa_anual: 0, valor_uva_ref: 0,
+          color: '#d97706', notas: ''
         }, p);
         delete tCopy.acreditar_cuenta_id;
         delete tCopy.desembolso_id;
+        delete tCopy.desembolso_monto_caja;
+        delete tCopy.desembolso_moneda_caja;
         delete tCopy.fecha_desembolso;
         tCopy.monto_inicial = tCopy.direccion === 'corriente' ? 0 : (Number(tCopy.monto_inicial) || 0);
         tCopy.cuotas_total = Number(tCopy.cuotas_total) || 0;
         tCopy.cuotas_pagadas_inicial = Number(tCopy.cuotas_pagadas_inicial) || 0;
         tCopy.monto_cuota = Number(tCopy.monto_cuota) || 0;
         tCopy.dia_vencimiento = Number(tCopy.dia_vencimiento) || 0;
+        tCopy.tasa_anual = Number(tCopy.tasa_anual) || 0;
+        tCopy.valor_uva_ref = tCopy.moneda === 'UVA' ? (Number(tCopy.valor_uva_ref) || 0) : 0;
         upsertInArray(st.gastos.terceros, 'id', tCopy);
         if (p._isNew && p.acreditar_cuenta_id && tCopy.monto_inicial > 0 && tCopy.direccion !== 'corriente') {
           var fDes = p.fecha_desembolso || U.getTodayISO();
+          var hasDesConv = Number(p.desembolso_monto_caja) > 0 && p.desembolso_moneda_caja;
           st.gastos.gastos.push({
             id: p.desembolso_id || U.uid('gas'),
             tipo: 'PrestamoMov',
             concepto: (tCopy.direccion === 'debemos' ? 'Desembolso recibido · ' : 'Préstamo otorgado · ') + tCopy.nombre,
             categoria: 'Préstamo',
-            monto: tCopy.monto_inicial,
-            moneda: tCopy.moneda || 'ARS',
+            monto: hasDesConv ? Number(p.desembolso_monto_caja) : tCopy.monto_inicial,
+            moneda: hasDesConv ? String(p.desembolso_moneda_caja).toUpperCase() : (tCopy.moneda || 'ARS'),
             fecha_vencimiento: fDes,
             fecha_pago: fDes,
             pagado_por: me,
@@ -938,8 +944,8 @@
             activo: true,
             cuenta_id: p.acreditar_cuenta_id,
             cuenta_destino_id: '',
-            monto_destino: 0,
-            tipo_cambio: 0,
+            monto_destino: hasDesConv ? tCopy.monto_inicial : 0,
+            tipo_cambio: hasDesConv ? tCopy.valor_uva_ref : 0,
             tarjeta_pago_id: '',
             cuota_actual: 0,
             cuotas_total: 0,
@@ -961,7 +967,12 @@
         var senTm = p.sentido === 'entrada' ? 'entrada' : 'salida';
         var estTm = (isCardTm && senTm === 'salida') ? 'pendiente' : 'pagado';
         var fTm = p.fecha || U.getTodayISO();
-        var curTm = String(p.moneda || (terRef && terRef.moneda) || 'ARS').toUpperCase();
+        var curCajaTm = String(p.moneda_caja || p.moneda || (terRef && terRef.moneda) || 'ARS').toUpperCase();
+        var montoCajaTm = Number(p.monto_caja) > 0 ? Number(p.monto_caja) : (Number(p.monto) || 0);
+        var montoDestTm = Number(p.monto_destino) || 0;
+        var tcTm = Number(p.tipo_cambio) || 0;
+        var intCajaTm = Number(p.intereses_caja) > 0 ? Number(p.intereses_caja) : (Number(p.intereses) || 0);
+        var intDestTm = Number(p.intereses_destino) || 0;
         var byTm = p.pagado_por || me;
         var concTm = String(p.concepto || (senTm === 'salida' ? ('Pago / préstamo · ' + terNom) : ('Cobro / reintegro · ' + terNom))).trim();
 
@@ -971,8 +982,8 @@
             tipo: p.contar_gasto ? 'Gasto' : 'PrestamoMov',
             concepto: concTm,
             categoria: p.contar_gasto ? (p.categoria || 'Otros') : 'Préstamo',
-            monto: Number(p.monto),
-            moneda: curTm,
+            monto: montoCajaTm,
+            moneda: curCajaTm,
             fecha_vencimiento: fTm,
             fecha_pago: estTm === 'pagado' ? fTm : '',
             pagado_por: byTm,
@@ -986,8 +997,8 @@
             activo: true,
             cuenta_id: p.cuenta_id || '',
             cuenta_destino_id: '',
-            monto_destino: 0,
-            tipo_cambio: 0,
+            monto_destino: montoDestTm,
+            tipo_cambio: tcTm,
             tarjeta_pago_id: '',
             cuota_actual: Number(p.cuota_actual) || 0,
             cuotas_total: Number(p.cuotas_total) || (terRef ? (Number(terRef.cuotas_total) || 0) : 0),
@@ -1002,8 +1013,8 @@
             tipo: 'Gasto',
             concepto: 'Intereses · ' + terNom,
             categoria: 'Otros',
-            monto: Number(p.intereses),
-            moneda: curTm,
+            monto: intCajaTm,
+            moneda: curCajaTm,
             fecha_vencimiento: fTm,
             fecha_pago: estTm === 'pagado' ? fTm : '',
             pagado_por: byTm,
@@ -1017,8 +1028,8 @@
             activo: true,
             cuenta_id: p.cuenta_id || '',
             cuenta_destino_id: '',
-            monto_destino: 0,
-            tipo_cambio: 0,
+            monto_destino: intDestTm,
+            tipo_cambio: tcTm,
             tarjeta_pago_id: '',
             cuota_actual: 0,
             cuotas_total: 0,
@@ -1026,6 +1037,10 @@
             tercero_id: p.tercero_id,
             tercero_sentido: 'interes'
           });
+        }
+        if (terRef && String(terRef.moneda || '').toUpperCase() === 'UVA' && tcTm > 0) {
+          terRef.valor_uva_ref = tcTm;
+          terRef.actualizado_en = nowIso;
         }
         break;
       }

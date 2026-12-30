@@ -280,6 +280,9 @@
   function formatCurrency(amount, currency) {
     var num = Number(amount) || 0;
     var cur = String(currency || 'ARS').toUpperCase();
+    if (cur === 'UVA') {
+      return num.toLocaleString('es-AR', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) + ' UVA';
+    }
     try {
       return new Intl.NumberFormat('es-AR', {
         style: 'currency',

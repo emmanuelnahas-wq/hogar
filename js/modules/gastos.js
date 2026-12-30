@@ -261,14 +261,42 @@
   }
 
   /**
+   * Calcula cuota fija mensual por sistema francés.
+   */
+  function calcFrenchInstallment(principal, annualRatePct, numCuotas) {
+    var P = Number(principal) || 0;
+    var n = Math.max(0, Math.floor(Number(numCuotas) || 0));
+    var tna = Math.max(0, Number(annualRatePct) || 0);
+    if (P <= 0 || n <= 0) return 0;
+    var r = (tna / 100) / 12;
+    if (r <= 0) return round2(P / n);
+    var pow = Math.pow(1 + r, n);
+    return round2(P * (r * pow) / (pow - 1));
+  }
+
+  /**
+   * Devuelve el monto efectivo del movimiento expresado en la moneda del crédito/tercero.
+   * Si se pagó en otra moneda (ej: crédito UVA pagado desde caja ARS), usa monto_destino.
+   */
+  function getEffectiveTerceroAmount(g, terCur) {
+    var cur = String(terCur || 'ARS').toUpperCase();
+    var rowCur = String(g.moneda || 'ARS').toUpperCase();
+    if (cur !== rowCur && Number(g.monto_destino) > 0) {
+      return Number(g.monto_destino);
+    }
+    return Number(g.monto) || 0;
+  }
+
+  /**
    * Estado de cuenta de un crédito, plan de ahorro o externo.
    * Convención de saldo:
    * - Negativo (< 0): debemos (pasivo)
    * - Positivo (> 0): nos deben (a cobrar / reintegro)
    */
   function computeTerceroSummary(tercero) {
-    if (!tercero) return { saldo: 0, totalPagado: 0, totalCobrado: 0, totalIntereses: 0, cuotasPagadas: 0, movs: [] };
+    if (!tercero) return { saldo: 0, totalPagado: 0, totalCobrado: 0, totalIntereses: 0, cuotasPagadas: 0, porcentajeAvance: -1, movs: [] };
     var dir = String(tercero.direccion || 'debemos');
+    var terCur = String(tercero.moneda || 'ARS').toUpperCase();
     var montoIni = Number(tercero.monto_inicial) || 0;
     var saldo = dir === 'debemos' ? -montoIni : (dir === 'nos_deben' ? montoIni : 0);
     var totalPagado = 0;
@@ -286,7 +314,7 @@
     });
 
     movs.forEach(function (g) {
-      var m = Number(g.monto) || 0;
+      var m = getEffectiveTerceroAmount(g, terCur);
       var s = String(g.tercero_sentido || '');
       if (s === 'salida') {
         saldo = round2(saldo + m);
@@ -301,12 +329,22 @@
       // desembolso_entrada / desembolso_salida ya están contemplados en monto_inicial
     });
 
+    var cuotasPagadas = (Number(tercero.cuotas_pagadas_inicial) || 0) + cuotasMovs;
+    var porcentajeAvance = -1;
+    if (Number(tercero.cuotas_total) > 0) {
+      porcentajeAvance = Math.min(100, Math.round((cuotasPagadas / Number(tercero.cuotas_total)) * 100));
+    } else if (montoIni > 0 && dir !== 'corriente') {
+      var amort = Math.max(0, montoIni - Math.abs(saldo));
+      porcentajeAvance = Math.min(100, Math.round((amort / montoIni) * 100));
+    }
+
     return {
       saldo: round2(saldo),
       totalPagado: totalPagado,
       totalCobrado: totalCobrado,
       totalIntereses: totalIntereses,
-      cuotasPagadas: (Number(tercero.cuotas_pagadas_inicial) || 0) + cuotasMovs,
+      cuotasPagadas: cuotasPagadas,
+      porcentajeAvance: porcentajeAvance,
       movs: movs
     };
   }
@@ -965,25 +1003,35 @@
 
   function renderPrestamos() {
     var all = getTerceros();
-    var debeArs = 0, debeUsd = 0, cobraArs = 0, cobraUsd = 0;
+    var debeArs = 0, debeUsd = 0, debeUva = 0, debeUvaEqArs = 0;
+    var cobraArs = 0, cobraUsd = 0, cobraUva = 0;
     all.forEach(function (t) {
       var s = computeTerceroSummary(t);
-      var cur = String(t.moneda || 'ARS').toUpperCase() === 'USD' ? 'USD' : 'ARS';
+      var cur = String(t.moneda || 'ARS').toUpperCase();
+      var uvaRef = Number(t.valor_uva_ref) || 0;
       if (s.saldo < 0) {
         if (cur === 'USD') debeUsd = round2(debeUsd + Math.abs(s.saldo));
-        else debeArs = round2(debeArs + Math.abs(s.saldo));
+        else if (cur === 'UVA') {
+          debeUva = round2(debeUva + Math.abs(s.saldo));
+          if (uvaRef > 0) debeUvaEqArs = round2(debeUvaEqArs + Math.abs(s.saldo) * uvaRef);
+        } else debeArs = round2(debeArs + Math.abs(s.saldo));
       } else if (s.saldo > 0) {
         if (cur === 'USD') cobraUsd = round2(cobraUsd + s.saldo);
+        else if (cur === 'UVA') cobraUva = round2(cobraUva + s.saldo);
         else cobraArs = round2(cobraArs + s.saldo);
       }
     });
 
     U.byId('gastosPrestamosTotals').innerHTML =
       '<div class="stat-card"><div class="stat-value" style="font-size:1rem;color:var(--danger)">' +
-        U.formatCurrency(debeArs, 'ARS') + (debeUsd > 0 ? '<div style="font-size:0.78rem">' + U.formatCurrency(debeUsd, 'USD') + '</div>' : '') +
+        U.formatCurrency(debeArs, 'ARS') +
+        (debeUsd > 0 ? '<div style="font-size:0.78rem">' + U.formatCurrency(debeUsd, 'USD') + '</div>' : '') +
+        (debeUva > 0 ? '<div style="font-size:0.76rem">' + U.formatCurrency(debeUva, 'UVA') + (debeUvaEqArs > 0 ? ' <span class="text-muted">(≈ ' + U.formatCurrency(debeUvaEqArs, 'ARS') + ')</span>' : '') + '</div>' : '') +
       '</div><div class="stat-label">Debemos</div></div>' +
       '<div class="stat-card"><div class="stat-value" style="font-size:1rem;color:var(--success)">' +
-        U.formatCurrency(cobraArs, 'ARS') + (cobraUsd > 0 ? '<div style="font-size:0.78rem">' + U.formatCurrency(cobraUsd, 'USD') + '</div>' : '') +
+        U.formatCurrency(cobraArs, 'ARS') +
+        (cobraUsd > 0 ? '<div style="font-size:0.78rem">' + U.formatCurrency(cobraUsd, 'USD') + '</div>' : '') +
+        (cobraUva > 0 ? '<div style="font-size:0.76rem">' + U.formatCurrency(cobraUva, 'UVA') + '</div>' : '') +
       '</div><div class="stat-label">Nos deben</div></div>';
 
     setChipActive('prestamosFilterChips', activePrestamosFilter);
@@ -995,24 +1043,36 @@
 
     var grid = U.byId('gastosPrestamosGrid');
     if (!filtered.length) {
-      grid.innerHTML = '<div class="card empty-state">Cargá créditos bancarios, planes de ahorro o cuentas con familiares/amigos con "+ Nuevo".</div>';
+      grid.innerHTML = '<div class="card empty-state">Cargá créditos bancarios (ARS/USD/UVA), planes de ahorro o préstamos con familiares/amigos con "+ Nuevo".</div>';
       return;
     }
 
     grid.innerHTML = filtered.map(function (t) {
       var s = computeTerceroSummary(t);
-      var cur = String(t.moneda || 'ARS').toUpperCase() === 'USD' ? 'USD' : 'ARS';
+      var cur = String(t.moneda || 'ARS').toUpperCase();
+      var uvaRef = Number(t.valor_uva_ref) || 0;
       var salLabel = s.saldo < 0 ? 'Debemos' : (s.saldo > 0 ? 'Nos deben' : 'Al día');
       var salColor = s.saldo < 0 ? 'var(--danger)' : (s.saldo > 0 ? 'var(--success)' : 'var(--text-muted)');
       var meta = [TERCERO_LABELS[t.subtipo] || 'Externo', cur];
+      if (Number(t.tasa_anual) > 0) meta.push('TNA ' + t.tasa_anual + '%');
       if (t.dia_vencimiento) meta.push('Vence día ' + t.dia_vencimiento);
-      if (t.cuotas_total > 0) meta.push(s.cuotasPagadas + '/' + t.cuotas_total + ' cuotas');
+      if (t.cuotas_total > 0) {
+        meta.push(s.cuotasPagadas + '/' + t.cuotas_total + ' cuotas');
+      } else if (t.subtipo === 'personal' && Number(t.monto_inicial) > 0 && t.direccion !== 'corriente') {
+        var amort = Math.max(0, round2(Number(t.monto_inicial) - Math.abs(s.saldo)));
+        meta.push((t.direccion === 'nos_deben' ? 'Cobrado ' : 'Pagado ') + U.formatCurrency(amort, cur) + ' / ' + U.formatCurrency(t.monto_inicial, cur) + ' (' + s.porcentajeAvance + '%)');
+      }
       if (t.monto_cuota > 0) meta.push('cuota ~' + U.formatCurrency(t.monto_cuota, cur));
 
-      var pct = (t.cuotas_total > 0) ? Math.min(100, Math.round((s.cuotasPagadas / t.cuotas_total) * 100)) : -1;
+      var uvaEqHtml = (cur === 'UVA' && uvaRef > 0 && s.saldo !== 0)
+        ? '<div class="uva-eq-line">≈ ' + U.formatCurrency(Math.abs(s.saldo) * uvaRef, 'ARS') + '</div>'
+        : '';
+
+      var pct = s.porcentajeAvance;
+      var isPersonalOpen = t.subtipo === 'personal' && !(Number(t.cuotas_total) > 0);
       var primaryBtn = s.saldo > 0
-        ? '<button type="button" class="btn btn-xs btn-teal" data-gasto-action="ter-cobrar" data-id="' + U.escapeHtml(t.id) + '">💰 Cobrar</button>'
-        : '<button type="button" class="btn btn-xs btn-primary" data-gasto-action="ter-pagar" data-id="' + U.escapeHtml(t.id) + '">💸 Pagar</button>';
+        ? '<button type="button" class="btn btn-xs btn-teal" data-gasto-action="ter-cobrar" data-id="' + U.escapeHtml(t.id) + '">' + (isPersonalOpen ? '💰 Cobro' : '💰 Cobrar') + '</button>'
+        : '<button type="button" class="btn btn-xs btn-primary" data-gasto-action="ter-pagar" data-id="' + U.escapeHtml(t.id) + '">' + (isPersonalOpen ? '💸 A cuenta' : '💸 Pagar') + '</button>';
 
       return (
         '<div class="cuenta-card" style="border-left-color:' + U.escapeHtml(t.color || '#d97706') + '">' +
@@ -1023,6 +1083,7 @@
             '</div>' +
             '<div style="text-align:right;flex-shrink:0">' +
               '<div class="cuenta-balance" style="color:' + salColor + '">' + U.formatCurrency(Math.abs(s.saldo), cur) + '</div>' +
+              uvaEqHtml +
               '<div class="text-muted" style="font-size:0.7rem">' + salLabel + '</div>' +
             '</div>' +
           '</div>' +
@@ -1432,22 +1493,62 @@
   }
 
   /* =========================================
-     MODALES DE PRÉSTAMOS / TERCEROS (v2.17)
+     MODALES DE PRÉSTAMOS / TERCEROS (v2.18)
      ========================================= */
+  var lastCalculatedCuota = 0;
+  var lastSuggestedInteres = 0;
+
+  function updateTerceroCuotaCalc() {
+    var row = U.byId('terCuotaCalcRow');
+    var sub = U.byId('terSubtipo').value || 'bancario';
+    var dir = U.byId('terDireccion').value || 'debemos';
+    var withCuotas = sub === 'bancario' || sub === 'plan_ahorro' || U.byId('terPersonalConCuotas').checked;
+    var cap = Number(U.byId('terMontoInicial').value) || 0;
+    var n = Number(U.byId('terCuotasTotal').value) || 0;
+    var tna = Number(U.byId('terTasaAnual').value) || 0;
+    var cur = U.byId('terMoneda').value || 'ARS';
+
+    if (dir === 'corriente' || !withCuotas || cap <= 0 || n <= 0) {
+      lastCalculatedCuota = 0;
+      row.classList.add('hidden');
+      return;
+    }
+    var cuota = calcFrenchInstallment(cap, tna, n);
+    lastCalculatedCuota = cuota;
+    U.byId('terCuotaCalcText').textContent = 'Cuota francesa est.: ' + U.formatCurrency(cuota, cur) + (tna > 0 ? ' (TNA ' + tna + '%)' : ' (sin interés)');
+    row.classList.remove('hidden');
+  }
+
   function syncTerceroModalUI() {
     var sub = U.byId('terSubtipo').value || 'bancario';
     var dir = U.byId('terDireccion').value || 'debemos';
     var isNew = !U.byId('terId').value;
     var isCorr = dir === 'corriente';
     var isCredit = sub === 'bancario' || sub === 'plan_ahorro';
+    var isPersonal = sub === 'personal';
+
+    // UVA solo para créditos y planes de ahorro
+    U.byId('btnTerMonedaUva').classList.toggle('hidden', !isCredit);
+    if (!isCredit && U.byId('terMoneda').value === 'UVA') {
+      U.byId('terMoneda').value = 'ARS';
+    }
+    var cur = U.byId('terMoneda').value || 'ARS';
+
+    var showPersonalToggle = isPersonal && !isCorr;
+    U.byId('terPersonalCuotasToggleWrap').classList.toggle('hidden', !showPersonalToggle);
+    var showCuotasFields = !isCorr && (isCredit || (isPersonal && U.byId('terPersonalConCuotas').checked));
+
     setChipActive('terSubtipoChips', sub);
     setChipActive('terDirChips', dir);
-    setChipActive('terMonedaChips', U.byId('terMoneda').value || 'ARS');
+    setChipActive('terMonedaChips', cur);
     U.byId('terMontoWrap').classList.toggle('hidden', isCorr);
-    U.byId('terCuotasWrap').classList.toggle('hidden', !isCredit && isCorr);
-    U.byId('terCuotasPrevWrap').classList.toggle('hidden', !isCredit && isCorr);
-    U.byId('terCuotaMontoWrap').classList.toggle('hidden', isCorr);
-    U.byId('terDiaVencWrap').classList.toggle('hidden', isCorr);
+    U.byId('terMontoLabel').textContent = isPersonal ? 'Total prestado / deuda' : (cur === 'UVA' ? 'Capital inicial (UVA)' : 'Monto inicial / Capital');
+    U.byId('terTasaWrap').classList.toggle('hidden', isCorr || (!isCredit && !U.byId('terPersonalConCuotas').checked));
+    U.byId('terUvaRefWrap').classList.toggle('hidden', isCorr || cur !== 'UVA');
+    U.byId('terCuotasWrap').classList.toggle('hidden', !showCuotasFields);
+    U.byId('terCuotasPrevWrap').classList.toggle('hidden', !showCuotasFields);
+    U.byId('terCuotaMontoWrap').classList.toggle('hidden', !showCuotasFields);
+    U.byId('terDiaVencWrap').classList.toggle('hidden', !showCuotasFields);
 
     var showAcred = isNew && !isCorr && (Number(U.byId('terMontoInicial').value) || 0) > 0;
     U.byId('terAcreditarWrap').classList.toggle('hidden', !showAcred);
@@ -1459,11 +1560,13 @@
     U.byId('terColorChips').querySelectorAll('.color-swatch').forEach(function (sw) {
       sw.classList.toggle('active', sw.dataset.val === U.byId('terColor').value);
     });
+    updateTerceroCuotaCalc();
   }
 
   function openTerceroModal(id) {
     U.byId('terceroForm').reset();
     U.byId('terAcreditarCheck').checked = false;
+    U.byId('terPersonalConCuotas').checked = false;
     var cajas = getCajas();
     U.byId('terAcreditarCuentaId').innerHTML = cajas.map(function (c) {
       return '<option value="' + U.escapeHtml(c.id) + '">' + (ACCOUNT_ICONS[c.tipo] || '💼') + ' ' + U.escapeHtml(c.nombre + ' (' + c.moneda + ')') + '</option>';
@@ -1479,12 +1582,17 @@
       U.byId('terNombre').value = t.nombre || '';
       U.byId('terMoneda').value = t.moneda || 'ARS';
       U.byId('terMontoInicial').value = Number(t.monto_inicial) || 0;
+      U.byId('terTasaAnual').value = Number(t.tasa_anual) || 0;
+      U.byId('terValorUvaRef').value = Number(t.valor_uva_ref) || '';
       U.byId('terCuotasTotal').value = Number(t.cuotas_total) || 0;
       U.byId('terCuotasPrevias').value = Number(t.cuotas_pagadas_inicial) || 0;
       U.byId('terMontoCuota').value = Number(t.monto_cuota) || 0;
       U.byId('terDiaVenc').value = t.dia_vencimiento || '';
       U.byId('terColor').value = t.color || '#d97706';
       U.byId('terNotas').value = t.notas || '';
+      if (t.subtipo === 'personal' && (Number(t.cuotas_total) > 0 || Number(t.dia_vencimiento) > 0 || Number(t.tasa_anual) > 0)) {
+        U.byId('terPersonalConCuotas').checked = true;
+      }
     } else {
       U.byId('terceroModalTitle').textContent = 'Nuevo Crédito / Tercero';
       U.byId('terId').value = '';
@@ -1492,6 +1600,8 @@
       U.byId('terDireccion').value = 'debemos';
       U.byId('terMoneda').value = 'ARS';
       U.byId('terMontoInicial').value = '0';
+      U.byId('terTasaAnual').value = '0';
+      U.byId('terValorUvaRef').value = '';
       U.byId('terCuotasTotal').value = '0';
       U.byId('terCuotasPrevias').value = '0';
       U.byId('terMontoCuota').value = '0';
@@ -1501,15 +1611,93 @@
     UI.openModal('terceroModal');
   }
 
+  function updateTerceroMovConversion() {
+    var ter = getTerceroById(U.byId('tmTerceroId').value);
+    var cta = getCuentaById(U.byId('tmCuentaId').value);
+    var wrap = U.byId('tmConversionWrap');
+    var prev = U.byId('tmConversionPreview');
+    if (!ter || !cta) {
+      wrap.classList.add('hidden');
+      return { needsConv: false, tc: 0, payCur: (ter && ter.moneda) || 'ARS', montoCaja: Number(U.byId('tmMonto').value) || 0, intCaja: Number(U.byId('tmIntereses').value) || 0 };
+    }
+    var terCur = String(ter.moneda || 'ARS').toUpperCase();
+    var payCur = cta.tipo === 'tarjeta' ? (terCur === 'USD' ? 'USD' : 'ARS') : String(cta.moneda || 'ARS').toUpperCase();
+    var needsConv = terCur !== payCur;
+    wrap.classList.toggle('hidden', !needsConv);
+    var monto = Number(U.byId('tmMonto').value) || 0;
+    var ints = Number(U.byId('tmIntereses').value) || 0;
+    if (!needsConv) {
+      return { needsConv: false, tc: 0, payCur: payCur, terCur: terCur, montoCaja: monto, intCaja: ints };
+    }
+
+    var lbl = U.byId('tmTipoCambioLabel');
+    if (terCur === 'UVA' && payCur === 'ARS') lbl.textContent = 'Valor UVA hoy (ARS)';
+    else if (terCur === 'USD' && payCur === 'ARS') lbl.textContent = 'Tipo de cambio (1 USD = ARS)';
+    else lbl.textContent = 'Tipo de cambio (' + terCur + ' → ' + payCur + ')';
+
+    var tc = Number(U.byId('tmTipoCambio').value) || 0;
+    var factor = tc;
+    var montoCaja = 0;
+    var intCaja = 0;
+    if (tc > 0) {
+      if ((terCur === 'UVA' || terCur === 'USD') && payCur === 'ARS') {
+        montoCaja = round2(monto * factor);
+        intCaja = round2(ints * factor);
+      } else if (terCur === 'ARS' && payCur === 'USD') {
+        montoCaja = round2(monto / factor);
+        intCaja = round2(ints / factor);
+      } else if (terCur === 'UVA' && payCur === 'USD') {
+        montoCaja = round2(monto * factor);
+        intCaja = round2(ints * factor);
+      } else {
+        montoCaja = round2(monto * factor);
+        intCaja = round2(ints * factor);
+      }
+      prev.textContent = 'Se ' + (U.byId('tmSentido').value === 'entrada' ? 'acreditarán ' : 'debitarán ') +
+        U.formatCurrency(montoCaja + intCaja, payCur) + ' en ' + cta.nombre +
+        (ints > 0 ? ' (' + U.formatCurrency(montoCaja, payCur) + ' cap. + ' + U.formatCurrency(intCaja, payCur) + ' int.)' : '');
+    } else {
+      prev.textContent = 'Ingresá la cotización para convertir ' + terCur + ' a ' + payCur + '.';
+    }
+    return { needsConv: true, tc: tc, payCur: payCur, terCur: terCur, montoCaja: montoCaja, intCaja: intCaja };
+  }
+
   function syncTerceroMovUI() {
     var ter = getTerceroById(U.byId('tmTerceroId').value);
     var sentido = U.byId('tmSentido').value || 'salida';
+    var terCur = (ter && ter.moneda) || 'ARS';
     var isCredit = Boolean(ter && (ter.subtipo === 'bancario' || ter.subtipo === 'plan_ahorro'));
+    var hasCuotas = Boolean(ter && Number(ter.cuotas_total) > 0);
+    var isPersonalOpen = Boolean(ter && ter.subtipo === 'personal' && !hasCuotas);
+
     setChipActive('tmSentidoChips', sentido);
-    U.byId('tmInteresWrap').classList.toggle('hidden', !(sentido === 'salida' && isCredit));
-    U.byId('tmCuotaNumWrap').classList.toggle('hidden', !(sentido === 'salida' && ter && ter.cuotas_total > 0));
+    U.byId('tmInteresWrap').classList.toggle('hidden', !(sentido === 'salida' && (isCredit || (ter && Number(ter.tasa_anual) > 0))));
+    U.byId('tmCuotaNumWrap').classList.toggle('hidden', !(sentido === 'salida' && hasCuotas));
     U.byId('tmCategoriaWrap').classList.toggle('hidden', !U.byId('tmContarGasto').checked);
-    U.byId('tmMonedaBadge').textContent = (ter && ter.moneda) || 'ARS';
+    U.byId('tmMonedaBadge').textContent = terCur;
+    U.byId('tmMontoLabel').textContent = isPersonalOpen
+      ? (sentido === 'entrada' ? 'Monto cobro a cuenta *' : 'Monto pago a cuenta *')
+      : (sentido === 'salida' && isCredit ? 'Capital cuota *' : 'Monto *');
+    U.byId('tmConcepto').placeholder = isPersonalOpen
+      ? (sentido === 'entrada' ? 'Ej: Pago a cuenta / reintegro' : 'Ej: Pago a cuenta / entrega')
+      : 'Ej: Cuota 3, Pago super por Juan, Reintegro';
+
+    // Sugerencia de interés mensual según TNA
+    var sugWrap = U.byId('tmInteresSugWrap');
+    if (sentido === 'salida' && ter && Number(ter.tasa_anual) > 0) {
+      var sum = computeTerceroSummary(ter);
+      if (sum.saldo < 0) {
+        lastSuggestedInteres = round2(Math.abs(sum.saldo) * (Number(ter.tasa_anual) / 100) / 12);
+        U.byId('tmInteresSugText').textContent = 'Interés mensual est. (TNA ' + ter.tasa_anual + '%): ' + U.formatCurrency(lastSuggestedInteres, terCur);
+        sugWrap.classList.remove('hidden');
+      } else {
+        lastSuggestedInteres = 0;
+        sugWrap.classList.add('hidden');
+      }
+    } else {
+      lastSuggestedInteres = 0;
+      sugWrap.classList.add('hidden');
+    }
 
     var box = U.byId('tmCategoriaChips');
     var hid = U.byId('tmCategoria');
@@ -1517,6 +1705,7 @@
       return '<button type="button" class="chip-btn ' + (c.nombre === hid.value ? 'active' : '') + '" data-val="' + U.escapeHtml(c.nombre) + '">' +
         '<span class="cat-ic">' + U.escapeHtml(c.icono) + '</span><span>' + U.escapeHtml(c.nombre) + '</span></button>';
     }).join('');
+    updateTerceroMovConversion();
   }
 
   function openTerceroMovModal(terceroId, sentido) {
@@ -1528,6 +1717,7 @@
     U.byId('tmModalTitle').textContent = (sentido === 'entrada' ? 'Cobrar / Recibir · ' : 'Pagar / Prestar · ') + ter.nombre;
     U.byId('tmFecha').value = U.getTodayISO();
     U.byId('tmIntereses').value = '0';
+    U.byId('tmTipoCambio').value = (ter.moneda === 'UVA' && Number(ter.valor_uva_ref) > 0) ? ter.valor_uva_ref : '';
 
     var sum = computeTerceroSummary(ter);
     var isCredit = ter.subtipo === 'bancario' || ter.subtipo === 'plan_ahorro';
@@ -1563,12 +1753,12 @@
     var ter = getTerceroById(terceroId);
     if (!ter) return;
     currentEstadoTerceroId = ter.id;
-    var cur = String(ter.moneda || 'ARS').toUpperCase() === 'USD' ? 'USD' : 'ARS';
+    var cur = String(ter.moneda || 'ARS').toUpperCase();
     var sum = computeTerceroSummary(ter);
     var salColor = sum.saldo < 0 ? 'var(--danger)' : (sum.saldo > 0 ? 'var(--success)' : 'var(--text-muted)');
     var salLbl = sum.saldo < 0 ? 'Debemos' : (sum.saldo > 0 ? 'Nos deben' : 'Al día');
 
-    U.byId('teModalTitle').textContent = (TERCERO_ICONS[ter.subtipo] || '🤝') + ' ' + ter.nombre;
+    U.byId('teModalTitle').textContent = (TERCERO_ICONS[ter.subtipo] || '🤝') + ' ' + ter.nombre + (ter.tasa_anual > 0 ? ' (TNA ' + ter.tasa_anual + '%)' : '');
     U.byId('teSummaryBox').innerHTML =
       '<div class="gastos-kpi-pill"><div class="kpi-lbl">' + salLbl + '</div><div class="kpi-val" style="color:' + salColor + '">' + U.formatCurrency(Math.abs(sum.saldo), cur) + '</div></div>' +
       '<div class="gastos-kpi-pill"><div class="kpi-lbl">Pagado/Prest.</div><div class="kpi-val">' + U.formatCurrency(sum.totalPagado, cur) + '</div></div>' +
@@ -1587,22 +1777,25 @@
 
     sum.movs.forEach(function (g) {
       var sen = String(g.tercero_sentido || '');
-      var m = Number(g.monto) || 0;
-      if (sen === 'salida') running = round2(running + m);
-      else if (sen === 'entrada') running = round2(running - m);
+      var effM = getEffectiveTerceroAmount(g, cur);
+      if (sen === 'salida') running = round2(running + effM);
+      else if (sen === 'entrada') running = round2(running - effM);
       var cta = getCuentaById(g.cuenta_id);
       var meta = [U.formatDateEs(getGastoDate(g))];
       if (cta) meta.push(cta.nombre);
       if (sen === 'interes') meta.push('Interés (gasto)');
       else if (sen === 'desembolso_entrada' || sen === 'desembolso_salida') meta.push('Desembolso caja');
       else if (g.tipo === 'Gasto') meta.push('En gastos');
+      if (String(g.moneda || 'ARS').toUpperCase() !== cur && Number(g.monto_destino) > 0) {
+        meta.push(U.formatCurrency(g.monto, g.moneda) + (g.tipo_cambio > 0 ? ' · TC ' + g.tipo_cambio : ''));
+      }
 
       var amtColor = sen === 'entrada' ? 'var(--success)' : (sen === 'interes' ? 'var(--warning)' : 'var(--text-main)');
       var sign = (sen === 'entrada' || sen === 'desembolso_entrada') ? '+ ' : '− ';
       rows.push(
         '<div class="te-mov-row">' +
           '<div class="te-mov-main"><div style="font-weight:700">' + U.escapeHtml(g.concepto) + '</div><div class="text-muted" style="font-size:0.72rem">' + U.escapeHtml(meta.join(' · ')) + '</div></div>' +
-          '<div class="te-mov-right"><div style="font-weight:800;color:' + amtColor + '">' + sign + U.formatCurrency(m, g.moneda || cur) + '</div>' +
+          '<div class="te-mov-right"><div style="font-weight:800;color:' + amtColor + '">' + sign + U.formatCurrency(effM, cur) + '</div>' +
           (sen === 'salida' || sen === 'entrada' ? '<div class="text-muted" style="font-size:0.7rem">Saldo: ' + U.formatCurrency(running, cur) + '</div>' : '') +
           '</div>' +
         '</div>'
@@ -1731,6 +1924,12 @@
     bindChipGroup('terDirChips', 'terDireccion', syncTerceroModalUI);
     bindChipGroup('terMonedaChips', 'terMoneda', syncTerceroModalUI);
     U.byId('terMontoInicial').addEventListener('input', syncTerceroModalUI);
+    U.byId('terTasaAnual').addEventListener('input', updateTerceroCuotaCalc);
+    U.byId('terCuotasTotal').addEventListener('input', updateTerceroCuotaCalc);
+    U.byId('terPersonalConCuotas').addEventListener('change', syncTerceroModalUI);
+    U.byId('btnTerUseCalcCuota').addEventListener('click', function () {
+      if (lastCalculatedCuota > 0) U.byId('terMontoCuota').value = lastCalculatedCuota;
+    });
     U.byId('terAcreditarCheck').addEventListener('change', syncTerceroModalUI);
     U.byId('terColorChips').addEventListener('click', function (e) {
       var sw = e.target.closest('.color-swatch');
@@ -1742,24 +1941,37 @@
       e.preventDefault();
       var idVal = U.byId('terId').value;
       var isNew = !idVal;
+      var sub = U.byId('terSubtipo').value || 'personal';
       var dir = U.byId('terDireccion').value || 'debemos';
+      var mon = U.byId('terMoneda').value || 'ARS';
+      var isCredit = sub === 'bancario' || sub === 'plan_ahorro';
+      var withCuotas = isCredit || U.byId('terPersonalConCuotas').checked;
+      var montoIni = dir === 'corriente' ? 0 : (Number(U.byId('terMontoInicial').value) || 0);
+      var uvaRef = mon === 'UVA' ? (Number(U.byId('terValorUvaRef').value) || 0) : 0;
       var acredit = isNew && dir !== 'corriente' && U.byId('terAcreditarCheck').checked && U.byId('terAcreditarCuentaId').value;
+      var acreditCta = acredit ? getCuentaById(U.byId('terAcreditarCuentaId').value) : null;
+      var desConv = Boolean(acreditCta && mon === 'UVA' && String(acreditCta.moneda || 'ARS') === 'ARS' && uvaRef > 0);
+
       var payload = {
         id: isNew ? U.uid('ter') : idVal,
         _isNew: isNew,
         nombre: U.byId('terNombre').value.trim(),
-        subtipo: U.byId('terSubtipo').value || 'personal',
+        subtipo: sub,
         direccion: dir,
-        moneda: U.byId('terMoneda').value || 'ARS',
-        monto_inicial: dir === 'corriente' ? 0 : (Number(U.byId('terMontoInicial').value) || 0),
-        cuotas_total: Number(U.byId('terCuotasTotal').value) || 0,
-        cuotas_pagadas_inicial: Number(U.byId('terCuotasPrevias').value) || 0,
-        monto_cuota: Number(U.byId('terMontoCuota').value) || 0,
-        dia_vencimiento: Number(U.byId('terDiaVenc').value) || 0,
+        moneda: mon,
+        monto_inicial: montoIni,
+        tasa_anual: (isCredit || withCuotas) ? (Number(U.byId('terTasaAnual').value) || 0) : 0,
+        valor_uva_ref: uvaRef,
+        cuotas_total: withCuotas ? (Number(U.byId('terCuotasTotal').value) || 0) : 0,
+        cuotas_pagadas_inicial: withCuotas ? (Number(U.byId('terCuotasPrevias').value) || 0) : 0,
+        monto_cuota: withCuotas ? (Number(U.byId('terMontoCuota').value) || 0) : 0,
+        dia_vencimiento: withCuotas ? (Number(U.byId('terDiaVenc').value) || 0) : 0,
         color: U.byId('terColor').value || '#d97706',
         notas: U.byId('terNotas').value.trim(),
         acreditar_cuenta_id: acredit ? U.byId('terAcreditarCuentaId').value : '',
         desembolso_id: acredit ? U.uid('gas') : '',
+        desembolso_monto_caja: desConv ? round2(montoIni * uvaRef) : 0,
+        desembolso_moneda_caja: desConv ? 'ARS' : '',
         fecha_desembolso: U.getTodayISO()
       };
       if (!payload.nombre) { UI.showToast('Ingresá un nombre.'); return; }
@@ -1772,6 +1984,16 @@
     bindChipGroup('tmCategoriaChips', 'tmCategoria');
     bindChipGroup('tmPagadoPorChips', 'tmPagadoPor');
     U.byId('tmContarGasto').addEventListener('change', syncTerceroMovUI);
+    U.byId('tmCuentaId').addEventListener('change', updateTerceroMovConversion);
+    U.byId('tmMonto').addEventListener('input', updateTerceroMovConversion);
+    U.byId('tmIntereses').addEventListener('input', updateTerceroMovConversion);
+    U.byId('tmTipoCambio').addEventListener('input', updateTerceroMovConversion);
+    U.byId('btnTmUseInteresSug').addEventListener('click', function () {
+      if (lastSuggestedInteres > 0) {
+        U.byId('tmIntereses').value = lastSuggestedInteres;
+        updateTerceroMovConversion();
+      }
+    });
     U.byId('terceroMovForm').addEventListener('submit', function (e) {
       e.preventDefault();
       var terId = U.byId('tmTerceroId').value;
@@ -1779,6 +2001,11 @@
       var monto = Number(U.byId('tmMonto').value) || 0;
       var intereses = Number(U.byId('tmIntereses').value) || 0;
       if (monto <= 0 && intereses <= 0) { UI.showToast('Ingresá un monto mayor a 0.'); return; }
+      var conv = updateTerceroMovConversion();
+      if (conv.needsConv && conv.tc <= 0) {
+        UI.showToast('Ingresá la cotización / valor UVA para convertir a ' + conv.payCur + '.');
+        return;
+      }
       var ctaId = U.byId('tmCuentaId').value || '';
       if (ctaId) setLastUsedCuentaId(ctaId);
       var payload = {
@@ -1790,6 +2017,12 @@
         monto: monto,
         intereses: intereses,
         moneda: (ter && ter.moneda) || 'ARS',
+        moneda_caja: conv.payCur,
+        monto_caja: conv.needsConv ? conv.montoCaja : monto,
+        monto_destino: conv.needsConv ? monto : 0,
+        tipo_cambio: conv.needsConv ? conv.tc : 0,
+        intereses_caja: conv.needsConv ? conv.intCaja : intereses,
+        intereses_destino: conv.needsConv ? intereses : 0,
         fecha: U.byId('tmFecha').value || U.getTodayISO(),
         concepto: U.byId('tmConcepto').value.trim(),
         cuota_actual: Number(U.byId('tmCuotaNum').value) || 0,
@@ -2228,6 +2461,7 @@
     computeCardPending: computeCardPending,
     computeMonthAnalysis: computeMonthAnalysis,
     computeTerceroSummary: computeTerceroSummary,
+    calcFrenchInstallment: calcFrenchInstallment,
     normalizeMainCategory: normalizeMainCategory,
     getConceptosForCategory: getConceptosForCategory
   };

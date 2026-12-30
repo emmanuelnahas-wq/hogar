@@ -3083,3 +3083,25 @@ textarea.form-control { min-height: 76px; resize: vertical; }
   gap: 0.2rem;
   flex-shrink: 0;
 }
+
+/* =========================================
+   V2.18: UVA, TNA Y CÁLCULO DE CUOTAS
+   ========================================= */
+.ter-calc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  background: var(--primary-soft);
+  color: var(--primary);
+  border-radius: var(--radius-sm);
+  padding: 0.35rem 0.55rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.uva-eq-line {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-weight: 700;
+}

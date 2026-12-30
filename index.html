@@ -11,7 +11,7 @@
   <link rel="manifest" href="./manifest.json?v=2.14" />
   <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-  <link rel="stylesheet" href="./css/styles.css?v=2.17" />
+  <link rel="stylesheet" href="./css/styles.css?v=2.18" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
@@ -48,7 +48,7 @@
             <div class="brand-icon"><img src="./icons/icon-192.png" alt="HOGAR" /></div>
           </button>
           <div class="brand-meta">
-            <button type="button" class="brand-title-btn" id="btnOpenSettingsTitle" title="Configuración de HOGAR">HOGAR <span class="brand-version" id="brandVersion">v2.17</span> <span class="brand-caret">▾</span></button>
+            <button type="button" class="brand-title-btn" id="btnOpenSettingsTitle" title="Configuración de HOGAR">HOGAR <span class="brand-version" id="brandVersion">v2.18</span> <span class="brand-caret">▾</span></button>
             <span class="header-sync-mini" id="headerSyncText" title="Toca para sincronizar">● Al día</span>
           </div>
         </div>
@@ -1258,13 +1258,27 @@
                 <input type="number" step="0.01" min="0" id="terMontoInicial" class="form-control" value="0" inputmode="decimal" />
               </div>
               <div class="form-group">
-                <label>Moneda</label>
+                <label>Moneda / Unidad</label>
                 <div class="chip-picker" id="terMonedaChips">
                   <button type="button" class="chip-btn active" data-val="ARS">ARS</button>
                   <button type="button" class="chip-btn" data-val="USD">USD</button>
+                  <button type="button" class="chip-btn" data-val="UVA" id="btnTerMonedaUva">UVA</button>
                 </div>
               </div>
             </div>
+          </div>
+
+          <div class="form-group hidden" id="terTasaWrap">
+            <label for="terTasaAnual">Tasa anual TNA (%)</label>
+            <input type="number" step="0.01" min="0" id="terTasaAnual" class="form-control" value="0" placeholder="Ej: 6.5" inputmode="decimal" />
+          </div>
+          <div class="form-group hidden" id="terUvaRefWrap">
+            <label for="terValorUvaRef">Valor UVA ref. (ARS)</label>
+            <input type="number" step="0.01" min="0" id="terValorUvaRef" class="form-control" placeholder="Ej: 1350" inputmode="decimal" />
+          </div>
+
+          <div class="form-group full hidden" id="terPersonalCuotasToggleWrap">
+            <label class="check-row"><input type="checkbox" id="terPersonalConCuotas" /> Definir cuotas / vencimiento fijo (opcional)</label>
           </div>
 
           <div class="form-group full hidden" id="terAcreditarWrap">
@@ -1287,6 +1301,12 @@
           <div class="form-group" id="terDiaVencWrap">
             <label for="terDiaVenc">Día venc. (1-31)</label>
             <input type="number" min="1" max="31" id="terDiaVenc" class="form-control" placeholder="Ej: 10" />
+          </div>
+          <div class="form-group full hidden" id="terCuotaCalcRow">
+            <div class="ter-calc-row">
+              <span id="terCuotaCalcText"></span>
+              <button type="button" class="btn-mini-add" id="btnTerUseCalcCuota">Usar</button>
+            </div>
           </div>
 
           <div class="form-group full">
@@ -1346,6 +1366,11 @@
               </div>
             </div>
           </div>
+          <div class="form-group full hidden" id="tmConversionWrap">
+            <label for="tmTipoCambio" id="tmTipoCambioLabel">Valor UVA (ARS)</label>
+            <input type="number" step="0.01" min="0" id="tmTipoCambio" class="form-control" placeholder="Ej: 1350" inputmode="decimal" />
+            <div class="text-muted" id="tmConversionPreview" style="font-size:0.76rem;margin-top:0.2rem"></div>
+          </div>
           <div class="form-group" id="tmInteresWrap">
             <label for="tmIntereses">Intereses / Cargos</label>
             <input type="number" step="0.01" min="0" id="tmIntereses" class="form-control" value="0" inputmode="decimal" />
@@ -1353,6 +1378,12 @@
           <div class="form-group" id="tmCuotaNumWrap">
             <label for="tmCuotaNum">N° de cuota</label>
             <input type="number" min="0" max="600" id="tmCuotaNum" class="form-control" placeholder="Opcional" />
+          </div>
+          <div class="form-group full hidden" id="tmInteresSugWrap">
+            <div class="ter-calc-row">
+              <span id="tmInteresSugText"></span>
+              <button type="button" class="btn-mini-add" id="btnTmUseInteresSug">Usar</button>
+            </div>
           </div>
           <div class="form-group full">
             <label for="tmConcepto">Concepto</label>
