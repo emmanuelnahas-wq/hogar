@@ -431,27 +431,26 @@
       ? active.map(function (m) {
           var doses = generateDoses(m);
           var taken = doses.filter(function (d) { return d.status === 'taken'; }).length;
+          var durTxt = m.es_cronico ? 'Crónico' : (m.dias + 'd');
+          var metaTxt = [m.dosis, 'c/' + m.frecuencia_horas + 'h', U.formatDateEs(m.fecha_inicio) + ' ' + m.hora_inicio, durTxt + ' (' + taken + '/' + doses.length + ')'].filter(Boolean).join(' · ');
           return (
-            '<div class="card">' +
-              '<div class="card-header" style="margin-bottom:0.4rem">' +
-                '<div><div style="font-weight:800;font-size:1.03rem">' + U.escapeHtml(m.nombre) + '</div>' +
-                '<div class="text-muted">' + U.escapeHtml(m.dosis) + (m.via ? ' · ' + U.escapeHtml(m.via) : '') + ' · Cada ' + U.escapeHtml(m.frecuencia_horas) + ' hs</div></div>' +
-                '<div class="flex-wrap-gap">' +
-                  (m.motivo ? '<span class="badge badge-purple">' + U.escapeHtml(m.motivo) + '</span>' : '') +
-                  (m.es_cronico ? '<span class="badge badge-teal">Crónico</span>' : '') +
-                  '<span class="badge badge-pending">Activo</span>' +
+            '<div class="med-card-compact">' +
+              '<div class="med-row-top">' +
+                '<div class="med-main-info">' +
+                  '<div class="med-title-line">' +
+                    '<span class="med-name">' + U.escapeHtml(m.nombre) + '</span>' +
+                    (m.motivo ? '<span class="badge badge-purple">' + U.escapeHtml(m.motivo) + '</span>' : '') +
+                    (m.es_cronico ? '<span class="badge badge-teal">Crónico</span>' : '') +
+                  '</div>' +
+                  '<div class="med-meta-line">' + U.escapeHtml(metaTxt) + '</div>' +
+                  (m.notas ? '<div class="med-notes-line">' + U.escapeHtml(m.notas) + '</div>' : '') +
                 '</div>' +
-              '</div>' +
-              '<div style="font-size:0.85rem;margin-bottom:0.85rem;line-height:1.55">' +
-                '<div><strong>Inicio:</strong> ' + U.formatDateEs(m.fecha_inicio) + ' ' + U.escapeHtml(m.hora_inicio) + ' hs</div>' +
-                '<div><strong>Duración:</strong> ' + (m.es_cronico ? 'Uso continuo / crónico' : U.escapeHtml(m.dias) + ' día(s)') + ' (' + taken + '/' + doses.length + ' tomadas)</div>' +
-                (m.notas ? '<div><strong>Notas:</strong> ' + U.escapeHtml(m.notas) + '</div>' : '') +
-              '</div>' +
-              '<div class="flex-wrap-gap">' +
-                '<button type="button" class="btn btn-sm btn-teal" data-salud-action="gcal-med" data-id="' + U.escapeHtml(m.id) + '">📅 Google Calendar</button>' +
-                '<button type="button" class="btn btn-sm btn-outline" data-salud-action="edit-med" data-id="' + U.escapeHtml(m.id) + '">Editar</button>' +
-                '<button type="button" class="btn btn-sm btn-warning-soft" data-salud-action="archive-med" data-id="' + U.escapeHtml(m.id) + '" data-val="1">Finalizar</button>' +
-                '<button type="button" class="btn btn-sm btn-danger-soft" data-salud-action="delete-med" data-id="' + U.escapeHtml(m.id) + '">Eliminar</button>' +
+                '<div class="med-actions-inline">' +
+                  '<button type="button" class="gasto-icon-btn" data-salud-action="gcal-med" data-id="' + U.escapeHtml(m.id) + '" title="Agregar a Google Calendar">📅</button>' +
+                  '<button type="button" class="gasto-icon-btn" data-salud-action="edit-med" data-id="' + U.escapeHtml(m.id) + '" title="Editar">✏️</button>' +
+                  '<button type="button" class="gasto-icon-btn success" data-salud-action="archive-med" data-id="' + U.escapeHtml(m.id) + '" data-val="1" title="Finalizar">✓</button>' +
+                  '<button type="button" class="gasto-icon-btn danger" data-salud-action="delete-med" data-id="' + U.escapeHtml(m.id) + '" title="Eliminar">×</button>' +
+                '</div>' +
               '</div>' +
             '</div>'
           );
@@ -460,17 +459,21 @@
 
     U.byId('saludArchivedMedsGrid').innerHTML = archived.length
       ? archived.map(function (m) {
+          var metaTxt = [m.dosis, 'c/' + m.frecuencia_horas + 'h', U.formatDateEs(m.fecha_inicio), m.dias + 'd'].filter(Boolean).join(' · ');
           return (
-            '<div class="card" style="opacity:0.86">' +
-              '<div class="card-header" style="margin-bottom:0.35rem">' +
-                '<div><div style="font-weight:700">' + U.escapeHtml(m.nombre) + '</div>' +
-                '<div class="text-muted">' + U.escapeHtml(m.dosis) + ' · Cada ' + U.escapeHtml(m.frecuencia_horas) + ' hs</div></div>' +
-                '<span class="badge badge-archived">Finalizado</span>' +
-              '</div>' +
-              '<div class="text-muted" style="margin-bottom:0.75rem">Inicio: ' + U.formatDateEs(m.fecha_inicio) + ' · ' + U.escapeHtml(m.dias) + ' día(s)</div>' +
-              '<div class="flex-wrap-gap">' +
-                '<button type="button" class="btn btn-sm btn-outline" data-salud-action="archive-med" data-id="' + U.escapeHtml(m.id) + '" data-val="0">Reactivar</button>' +
-                '<button type="button" class="btn btn-sm btn-danger-soft" data-salud-action="delete-med" data-id="' + U.escapeHtml(m.id) + '">Eliminar</button>' +
+            '<div class="med-card-compact is-archived">' +
+              '<div class="med-row-top">' +
+                '<div class="med-main-info">' +
+                  '<div class="med-title-line">' +
+                    '<span class="med-name">' + U.escapeHtml(m.nombre) + '</span>' +
+                    '<span class="badge badge-archived">Finalizado</span>' +
+                  '</div>' +
+                  '<div class="med-meta-line">' + U.escapeHtml(metaTxt) + '</div>' +
+                '</div>' +
+                '<div class="med-actions-inline">' +
+                  '<button type="button" class="gasto-icon-btn" data-salud-action="archive-med" data-id="' + U.escapeHtml(m.id) + '" data-val="0" title="Reactivar">↺</button>' +
+                  '<button type="button" class="gasto-icon-btn danger" data-salud-action="delete-med" data-id="' + U.escapeHtml(m.id) + '" title="Eliminar">×</button>' +
+                '</div>' +
               '</div>' +
             '</div>'
           );

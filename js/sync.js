@@ -88,10 +88,11 @@
     if (!st.listas.catalogo) st.listas.catalogo = [];
     if (!st.comidas) st.comidas = { menus: [], plan: [] };
     if (!st.mantenimiento) st.mantenimiento = { activos: [], mantenimientos: [] };
-    if (!st.gastos) st.gastos = { gastos: [], cuentas: [], categorias: [] };
+    if (!st.gastos) st.gastos = { gastos: [], cuentas: [], categorias: [], terceros: [] };
     if (!Array.isArray(st.gastos.gastos)) st.gastos.gastos = [];
     if (!Array.isArray(st.gastos.cuentas)) st.gastos.cuentas = [];
     if (!Array.isArray(st.gastos.categorias)) st.gastos.categorias = [];
+    if (!Array.isArray(st.gastos.terceros)) st.gastos.terceros = [];
     if (!st.notificaciones) st.notificaciones = [];
     if (!st.usuarios) st.usuarios = [];
   }
@@ -407,6 +408,26 @@
       }
       case 'gastos_pagarTarjeta': {
         return { label: 'pago de tarjeta', inverseOps: [{ action: 'gastos_delete', payload: { id: p.id } }] };
+      }
+      case 'gastos_saveTercero': {
+        var prevTer = !p._isNew ? st.gastos.terceros.find(function (x) { return x.id === p.id; }) : null;
+        if (p._isNew || !prevTer) {
+          var invT = [{ action: 'gastos_deleteTercero', payload: { id: p.id } }];
+          if (p.desembolso_id) invT.push({ action: 'gastos_delete', payload: { id: p.desembolso_id } });
+          return { label: 'nuevo crédito/tercero', inverseOps: invT };
+        }
+        return { label: 'editar crédito/tercero', inverseOps: [{ action: 'gastos_saveTercero', payload: Object.assign(clone(prevTer), { _isNew: false }) }] };
+      }
+      case 'gastos_deleteTercero': {
+        var dTer = st.gastos.terceros.find(function (x) { return x.id === p.id; });
+        if (!dTer) return null;
+        return { label: 'eliminar crédito/tercero', inverseOps: [{ action: 'gastos_saveTercero', payload: Object.assign(clone(dTer), { _isNew: false }) }] };
+      }
+      case 'gastos_saveTerceroMov': {
+        var invTm = [];
+        if (p.id && Number(p.monto) > 0) invTm.push({ action: 'gastos_delete', payload: { id: p.id } });
+        if (p.intereses_id && Number(p.intereses) > 0) invTm.push({ action: 'gastos_delete', payload: { id: p.intereses_id } });
+        return invTm.length ? { label: 'movimiento de préstamo', inverseOps: invTm } : null;
       }
     }
     return null;
@@ -876,6 +897,134 @@
             cuota_actual: 0,
             cuotas_total: 0,
             grupo_cuotas_id: ''
+          });
+        }
+        break;
+      }
+      case 'gastos_saveTercero': {
+        var tCopy = Object.assign({
+          creado_por: me, actualizado_en: nowIso, activo: true,
+          monto_inicial: 0, cuotas_total: 0, cuotas_pagadas_inicial: 0,
+          monto_cuota: 0, dia_vencimiento: 0, color: '#d97706', notas: ''
+        }, p);
+        delete tCopy.acreditar_cuenta_id;
+        delete tCopy.desembolso_id;
+        delete tCopy.fecha_desembolso;
+        tCopy.monto_inicial = tCopy.direccion === 'corriente' ? 0 : (Number(tCopy.monto_inicial) || 0);
+        tCopy.cuotas_total = Number(tCopy.cuotas_total) || 0;
+        tCopy.cuotas_pagadas_inicial = Number(tCopy.cuotas_pagadas_inicial) || 0;
+        tCopy.monto_cuota = Number(tCopy.monto_cuota) || 0;
+        tCopy.dia_vencimiento = Number(tCopy.dia_vencimiento) || 0;
+        upsertInArray(st.gastos.terceros, 'id', tCopy);
+        if (p._isNew && p.acreditar_cuenta_id && tCopy.monto_inicial > 0 && tCopy.direccion !== 'corriente') {
+          var fDes = p.fecha_desembolso || U.getTodayISO();
+          st.gastos.gastos.push({
+            id: p.desembolso_id || U.uid('gas'),
+            tipo: 'PrestamoMov',
+            concepto: (tCopy.direccion === 'debemos' ? 'Desembolso recibido · ' : 'Préstamo otorgado · ') + tCopy.nombre,
+            categoria: 'Préstamo',
+            monto: tCopy.monto_inicial,
+            moneda: tCopy.moneda || 'ARS',
+            fecha_vencimiento: fDes,
+            fecha_pago: fDes,
+            pagado_por: me,
+            estado: 'pagado',
+            recurrente: false,
+            archivo_id: '',
+            archivo_nombre: '',
+            notas: tCopy.notas || '',
+            creado_por: me,
+            actualizado_en: nowIso,
+            activo: true,
+            cuenta_id: p.acreditar_cuenta_id,
+            cuenta_destino_id: '',
+            monto_destino: 0,
+            tipo_cambio: 0,
+            tarjeta_pago_id: '',
+            cuota_actual: 0,
+            cuotas_total: 0,
+            grupo_cuotas_id: '',
+            tercero_id: tCopy.id,
+            tercero_sentido: tCopy.direccion === 'debemos' ? 'desembolso_entrada' : 'desembolso_salida'
+          });
+        }
+        break;
+      }
+      case 'gastos_deleteTercero':
+        st.gastos.terceros = st.gastos.terceros.filter(function (x) { return x.id !== p.id; });
+        break;
+      case 'gastos_saveTerceroMov': {
+        var terRef = st.gastos.terceros.find(function (t) { return t.id === p.tercero_id; });
+        var terNom = terRef ? terRef.nombre : 'Externo';
+        var ctaRef = p.cuenta_id ? st.gastos.cuentas.find(function (c) { return c.id === p.cuenta_id; }) : null;
+        var isCardTm = Boolean(ctaRef && String(ctaRef.tipo || '').toLowerCase() === 'tarjeta');
+        var senTm = p.sentido === 'entrada' ? 'entrada' : 'salida';
+        var estTm = (isCardTm && senTm === 'salida') ? 'pendiente' : 'pagado';
+        var fTm = p.fecha || U.getTodayISO();
+        var curTm = String(p.moneda || (terRef && terRef.moneda) || 'ARS').toUpperCase();
+        var byTm = p.pagado_por || me;
+        var concTm = String(p.concepto || (senTm === 'salida' ? ('Pago / préstamo · ' + terNom) : ('Cobro / reintegro · ' + terNom))).trim();
+
+        if (Number(p.monto) > 0) {
+          st.gastos.gastos.push({
+            id: p.id || U.uid('gas'),
+            tipo: p.contar_gasto ? 'Gasto' : 'PrestamoMov',
+            concepto: concTm,
+            categoria: p.contar_gasto ? (p.categoria || 'Otros') : 'Préstamo',
+            monto: Number(p.monto),
+            moneda: curTm,
+            fecha_vencimiento: fTm,
+            fecha_pago: estTm === 'pagado' ? fTm : '',
+            pagado_por: byTm,
+            estado: estTm,
+            recurrente: false,
+            archivo_id: '',
+            archivo_nombre: '',
+            notas: p.notas || '',
+            creado_por: me,
+            actualizado_en: nowIso,
+            activo: true,
+            cuenta_id: p.cuenta_id || '',
+            cuenta_destino_id: '',
+            monto_destino: 0,
+            tipo_cambio: 0,
+            tarjeta_pago_id: '',
+            cuota_actual: Number(p.cuota_actual) || 0,
+            cuotas_total: Number(p.cuotas_total) || (terRef ? (Number(terRef.cuotas_total) || 0) : 0),
+            grupo_cuotas_id: '',
+            tercero_id: p.tercero_id,
+            tercero_sentido: senTm
+          });
+        }
+        if (Number(p.intereses) > 0) {
+          st.gastos.gastos.push({
+            id: p.intereses_id || U.uid('gas'),
+            tipo: 'Gasto',
+            concepto: 'Intereses · ' + terNom,
+            categoria: 'Otros',
+            monto: Number(p.intereses),
+            moneda: curTm,
+            fecha_vencimiento: fTm,
+            fecha_pago: estTm === 'pagado' ? fTm : '',
+            pagado_por: byTm,
+            estado: estTm,
+            recurrente: false,
+            archivo_id: '',
+            archivo_nombre: '',
+            notas: '[interes-prestamo]' + (p.notas ? ' ' + p.notas : ''),
+            creado_por: me,
+            actualizado_en: nowIso,
+            activo: true,
+            cuenta_id: p.cuenta_id || '',
+            cuenta_destino_id: '',
+            monto_destino: 0,
+            tipo_cambio: 0,
+            tarjeta_pago_id: '',
+            cuota_actual: 0,
+            cuotas_total: 0,
+            grupo_cuotas_id: '',
+            tercero_id: p.tercero_id,
+            tercero_sentido: 'interes'
           });
         }
         break;

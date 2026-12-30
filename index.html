@@ -11,7 +11,7 @@
   <link rel="manifest" href="./manifest.json?v=2.14" />
   <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-  <link rel="stylesheet" href="./css/styles.css?v=2.16" />
+  <link rel="stylesheet" href="./css/styles.css?v=2.17" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
@@ -48,7 +48,7 @@
             <div class="brand-icon"><img src="./icons/icon-192.png" alt="HOGAR" /></div>
           </button>
           <div class="brand-meta">
-            <button type="button" class="brand-title-btn" id="btnOpenSettingsTitle" title="Configuración de HOGAR">HOGAR <span class="brand-version" id="brandVersion">v2.16</span> <span class="brand-caret">▾</span></button>
+            <button type="button" class="brand-title-btn" id="btnOpenSettingsTitle" title="Configuración de HOGAR">HOGAR <span class="brand-version" id="brandVersion">v2.17</span> <span class="brand-caret">▾</span></button>
             <span class="header-sync-mini" id="headerSyncText" title="Toca para sincronizar">● Al día</span>
           </div>
         </div>
@@ -489,11 +489,12 @@
           <div id="mantoActivosGrid" class="cards-grid"></div>
         </div>
 
-        <!-- Sub-vista Gastos y Pagos (v2.15) -->
+        <!-- Sub-vista Gastos y Pagos (v2.17) -->
         <div id="hogar-sub-gastos" class="hogar-subview">
           <div class="segmented gastos-subtabs" role="tablist">
             <button type="button" class="seg-btn active" data-gastos-tab="movimientos">Movimientos</button>
-            <button type="button" class="seg-btn" data-gastos-tab="cuentas">Cuentas y Tarjetas</button>
+            <button type="button" class="seg-btn" data-gastos-tab="cuentas">Cuentas</button>
+            <button type="button" class="seg-btn" data-gastos-tab="prestamos">Préstamos</button>
             <button type="button" class="seg-btn" data-gastos-tab="resumen">Resumen</button>
           </div>
 
@@ -539,6 +540,20 @@
               <button type="button" class="btn btn-sm btn-primary" id="btnAddTarjeta">+ Tarjeta</button>
             </div>
             <div id="gastosTarjetasGrid" class="cards-grid"></div>
+          </div>
+
+          <!-- Panel 2b: Préstamos, Créditos y Terceros -->
+          <div id="gastos-panel-prestamos" class="hidden">
+            <div id="gastosPrestamosTotals" class="stats-grid" style="margin-bottom:0.75rem"></div>
+            <div class="prestamos-toolbar">
+              <div class="chip-picker" id="prestamosFilterChips">
+                <button type="button" class="chip-btn active" data-val="todos">Todos</button>
+                <button type="button" class="chip-btn" data-val="creditos">Créditos / Planes</button>
+                <button type="button" class="chip-btn" data-val="personal">Terceros</button>
+              </div>
+              <button type="button" class="btn btn-sm btn-primary" id="btnAddTercero">+ Nuevo</button>
+            </div>
+            <div id="gastosPrestamosGrid" class="cards-grid"></div>
           </div>
 
           <!-- Panel 3: Resumen -->
@@ -1202,6 +1217,181 @@
         </div>
         <div class="modal-footer"><button type="button" class="btn btn-outline" data-close-modal="pagarTarjetaModal">Cancelar</button><button type="submit" class="btn btn-primary">Confirmar pago</button></div>
       </form>
+    </div>
+  </div>
+
+  <!-- MODAL: CRÉDITO / PRÉSTAMO / EXTERNO (v2.17) -->
+  <div class="modal-backdrop" id="terceroModal" role="dialog" aria-modal="true">
+    <div class="modal-box modal-sm">
+      <div class="modal-header"><h3 class="modal-title" id="terceroModalTitle">Nuevo Crédito / Tercero</h3><button type="button" class="icon-btn" data-close-modal="terceroModal">&times;</button></div>
+      <form id="terceroForm">
+        <input type="hidden" id="terId" />
+        <input type="hidden" id="terSubtipo" value="bancario" />
+        <input type="hidden" id="terDireccion" value="debemos" />
+        <input type="hidden" id="terMoneda" value="ARS" />
+        <input type="hidden" id="terColor" value="#d97706" />
+        <div class="form-grid">
+          <div class="form-group full">
+            <label>Tipo</label>
+            <div class="chip-picker" id="terSubtipoChips">
+              <button type="button" class="chip-btn active" data-val="bancario">🏦 Crédito</button>
+              <button type="button" class="chip-btn" data-val="plan_ahorro">🚗 Plan ahorro</button>
+              <button type="button" class="chip-btn" data-val="personal">🤝 Familiar / Amigo</button>
+            </div>
+          </div>
+          <div class="form-group full">
+            <label>Relación</label>
+            <div class="chip-picker" id="terDirChips">
+              <button type="button" class="chip-btn active" data-val="debemos">Debemos</button>
+              <button type="button" class="chip-btn" data-val="nos_deben">Nos deben</button>
+              <button type="button" class="chip-btn" data-val="corriente">Cta. corriente</button>
+            </div>
+          </div>
+          <div class="form-group full">
+            <label for="terNombre">Nombre / Entidad *</label>
+            <input type="text" id="terNombre" class="form-control" required placeholder="Ej: Préstamo Nación, Plan Toyota, Juan Pérez" />
+          </div>
+          <div class="form-group full">
+            <div class="gas-monto-fecha-row">
+              <div class="form-group" id="terMontoWrap">
+                <label for="terMontoInicial" id="terMontoLabel">Monto inicial / Capital</label>
+                <input type="number" step="0.01" min="0" id="terMontoInicial" class="form-control" value="0" inputmode="decimal" />
+              </div>
+              <div class="form-group">
+                <label>Moneda</label>
+                <div class="chip-picker" id="terMonedaChips">
+                  <button type="button" class="chip-btn active" data-val="ARS">ARS</button>
+                  <button type="button" class="chip-btn" data-val="USD">USD</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-group full hidden" id="terAcreditarWrap">
+            <label class="check-row"><input type="checkbox" id="terAcreditarCheck" /> <span id="terAcreditarLabel">Registrar ingreso/egreso inicial en una caja</span></label>
+            <select id="terAcreditarCuentaId" class="form-control hidden" style="margin-top:0.35rem"></select>
+          </div>
+
+          <div class="form-group" id="terCuotasWrap">
+            <label for="terCuotasTotal">Cuotas totales</label>
+            <input type="number" min="0" max="600" id="terCuotasTotal" class="form-control" value="0" />
+          </div>
+          <div class="form-group" id="terCuotasPrevWrap">
+            <label for="terCuotasPrevias">Ya pagadas antes</label>
+            <input type="number" min="0" max="600" id="terCuotasPrevias" class="form-control" value="0" />
+          </div>
+          <div class="form-group" id="terCuotaMontoWrap">
+            <label for="terMontoCuota">Cuota estimada</label>
+            <input type="number" step="0.01" min="0" id="terMontoCuota" class="form-control" value="0" inputmode="decimal" />
+          </div>
+          <div class="form-group" id="terDiaVencWrap">
+            <label for="terDiaVenc">Día venc. (1-31)</label>
+            <input type="number" min="1" max="31" id="terDiaVenc" class="form-control" placeholder="Ej: 10" />
+          </div>
+
+          <div class="form-group full">
+            <label>Color</label>
+            <div class="color-picker-row" id="terColorChips">
+              <button type="button" class="color-swatch active" data-val="#d97706" style="background:#d97706" aria-label="Ámbar"></button>
+              <button type="button" class="color-swatch" data-val="#059669" style="background:#059669" aria-label="Verde"></button>
+              <button type="button" class="color-swatch" data-val="#0284c7" style="background:#0284c7" aria-label="Azul"></button>
+              <button type="button" class="color-swatch" data-val="#7c3aed" style="background:#7c3aed" aria-label="Violeta"></button>
+              <button type="button" class="color-swatch" data-val="#e11d48" style="background:#e11d48" aria-label="Rojo"></button>
+              <button type="button" class="color-swatch" data-val="#0d9488" style="background:#0d9488" aria-label="Turquesa"></button>
+            </div>
+          </div>
+          <div class="form-group full">
+            <label for="terNotas">Notas</label>
+            <textarea id="terNotas" class="form-control" rows="2"></textarea>
+          </div>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline" data-close-modal="terceroModal">Cancelar</button><button type="submit" class="btn btn-primary">Guardar</button></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: MOVIMIENTO DE CRÉDITO / TERCERO -->
+  <div class="modal-backdrop" id="terceroMovModal" role="dialog" aria-modal="true">
+    <div class="modal-box modal-sm">
+      <div class="modal-header"><h3 class="modal-title" id="tmModalTitle">Registrar movimiento</h3><button type="button" class="icon-btn" data-close-modal="terceroMovModal">&times;</button></div>
+      <form id="terceroMovForm">
+        <input type="hidden" id="tmTerceroId" />
+        <input type="hidden" id="tmSentido" value="salida" />
+        <input type="hidden" id="tmCategoria" value="Otros" />
+        <input type="hidden" id="tmPagadoPor" />
+        <div class="form-grid">
+          <div class="form-group full">
+            <label>Operación</label>
+            <div class="chip-picker" id="tmSentidoChips">
+              <button type="button" class="chip-btn active" data-val="salida">💸 Pagamos / Prestamos</button>
+              <button type="button" class="chip-btn" data-val="entrada">💰 Cobramos / Recibimos</button>
+            </div>
+          </div>
+          <div class="form-group full">
+            <label for="tmCuentaId">Cuenta / Tarjeta</label>
+            <select id="tmCuentaId" class="form-control"></select>
+          </div>
+          <div class="form-group full">
+            <div class="gas-monto-fecha-row">
+              <div class="form-group">
+                <label for="tmMonto" id="tmMontoLabel">Monto *</label>
+                <div class="monto-inline-wrap">
+                  <input type="number" step="0.01" min="0" id="tmMonto" class="form-control" required inputmode="decimal" />
+                  <span id="tmMonedaBadge" class="monto-curr-badge">ARS</span>
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="tmFecha">Fecha</label>
+                <input type="date" id="tmFecha" class="form-control" required />
+              </div>
+            </div>
+          </div>
+          <div class="form-group" id="tmInteresWrap">
+            <label for="tmIntereses">Intereses / Cargos</label>
+            <input type="number" step="0.01" min="0" id="tmIntereses" class="form-control" value="0" inputmode="decimal" />
+          </div>
+          <div class="form-group" id="tmCuotaNumWrap">
+            <label for="tmCuotaNum">N° de cuota</label>
+            <input type="number" min="0" max="600" id="tmCuotaNum" class="form-control" placeholder="Opcional" />
+          </div>
+          <div class="form-group full">
+            <label for="tmConcepto">Concepto</label>
+            <input type="text" id="tmConcepto" class="form-control" placeholder="Ej: Cuota 3, Pago super por Juan, Reintegro" />
+          </div>
+          <div class="form-group full">
+            <label class="check-row"><input type="checkbox" id="tmContarGasto" /> Incluir este monto en el análisis de gastos</label>
+          </div>
+          <div class="form-group full hidden" id="tmCategoriaWrap">
+            <label>Categoría del gasto</label>
+            <div class="chip-picker chip-picker-5col" id="tmCategoriaChips"></div>
+          </div>
+          <div class="form-group full">
+            <label>Quién realizó la operación</label>
+            <div class="chip-picker" id="tmPagadoPorChips"></div>
+          </div>
+          <div class="form-group full">
+            <label for="tmNotas">Notas</label>
+            <textarea id="tmNotas" class="form-control" rows="2"></textarea>
+          </div>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline" data-close-modal="terceroMovModal">Cancelar</button><button type="submit" class="btn btn-primary">Guardar</button></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ESTADO DE CUENTA DE CRÉDITO / TERCERO -->
+  <div class="modal-backdrop" id="terceroEstadoModal" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <div class="modal-header"><h3 class="modal-title" id="teModalTitle">Estado de cuenta</h3><button type="button" class="icon-btn" data-close-modal="terceroEstadoModal">&times;</button></div>
+      <div id="teSummaryBox" class="te-summary-grid"></div>
+      <div id="teListBody" class="te-list-body"></div>
+      <div class="modal-footer" style="justify-content:space-between;flex-wrap:wrap;gap:0.4rem">
+        <div class="flex-wrap-gap" style="gap:0.35rem">
+          <button type="button" class="btn btn-sm btn-primary" id="btnTeQuickPagar">💸 Pagar / Prestar</button>
+          <button type="button" class="btn btn-sm btn-teal" id="btnTeQuickCobrar">💰 Cobrar / Recibir</button>
+        </div>
+        <button type="button" class="btn btn-outline" data-close-modal="terceroEstadoModal">Cerrar</button>
+      </div>
     </div>
   </div>
 

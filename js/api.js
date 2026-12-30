@@ -203,7 +203,8 @@
           { id: 'gcat_hogar', nombre: 'Hogar', tipo: 'egreso', icono: '🏠', orden: 1, activo: true },
           { id: 'gcat_servicios', nombre: 'Servicios', tipo: 'egreso', icono: '💡', orden: 2, activo: true },
           { id: 'gcat_sueldo', nombre: 'Sueldo', tipo: 'ingreso', icono: '💼', orden: 30, activo: true }
-        ]
+        ],
+        terceros: []
       },
       notificaciones: [
         {
@@ -222,9 +223,10 @@
     if (!d.listas) d.listas = { listas: [{ id: 'lista_super', nombre: 'Supermercado', icono: '🛒', color: '#0284c7', orden: 1, activo: true }], items: [] };
     if (!d.comidas) d.comidas = { menus: [], plan: [] };
     if (!d.mantenimiento) d.mantenimiento = { activos: [], mantenimientos: [] };
-    if (!d.gastos) d.gastos = { gastos: [], cuentas: [], categorias: [] };
+    if (!d.gastos) d.gastos = { gastos: [], cuentas: [], categorias: [], terceros: [] };
     if (!Array.isArray(d.gastos.cuentas)) d.gastos.cuentas = [];
     if (!Array.isArray(d.gastos.categorias)) d.gastos.categorias = [];
+    if (!Array.isArray(d.gastos.terceros)) d.gastos.terceros = [];
     if (!d.files) d.files = {};
     return d;
   }

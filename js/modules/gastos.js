@@ -19,12 +19,26 @@
   var activeSubTab = 'movimientos'; // movimientos | cuentas | resumen
   var activeFilter = 'todos';
   var activeAccountFilter = '';
+  var activePrestamosFilter = 'todos';
   var pendingGastoFile = null;
   var pendingPtFile = null;
   var fxLastEdited = 'tc'; // 'tc' | 'dest'
   var returnTargetAfterCuenta = ''; // '' | 'origin' | 'dest'
   var lastValidOriginCuentaId = '';
   var lastValidDestCuentaId = '';
+  var currentEstadoTerceroId = '';
+
+  var TERCERO_ICONS = {
+    bancario: '🏦',
+    plan_ahorro: '🚗',
+    personal: '🤝'
+  };
+
+  var TERCERO_LABELS = {
+    bancario: 'Crédito bancario',
+    plan_ahorro: 'Plan de ahorro',
+    personal: 'Familiar / Amigo'
+  };
 
   var ACCOUNT_ICONS = {
     efectivo: '💵',
@@ -236,6 +250,67 @@
     return todayISO;
   }
 
+  function getTerceros() {
+    var st = getState ? getState() : null;
+    return (st && st.gastos && st.gastos.terceros) || [];
+  }
+
+  function getTerceroById(id) {
+    if (!id) return null;
+    return getTerceros().find(function (t) { return t.id === id; }) || null;
+  }
+
+  /**
+   * Estado de cuenta de un crédito, plan de ahorro o externo.
+   * Convención de saldo:
+   * - Negativo (< 0): debemos (pasivo)
+   * - Positivo (> 0): nos deben (a cobrar / reintegro)
+   */
+  function computeTerceroSummary(tercero) {
+    if (!tercero) return { saldo: 0, totalPagado: 0, totalCobrado: 0, totalIntereses: 0, cuotasPagadas: 0, movs: [] };
+    var dir = String(tercero.direccion || 'debemos');
+    var montoIni = Number(tercero.monto_inicial) || 0;
+    var saldo = dir === 'debemos' ? -montoIni : (dir === 'nos_deben' ? montoIni : 0);
+    var totalPagado = 0;
+    var totalCobrado = 0;
+    var totalIntereses = 0;
+    var cuotasMovs = 0;
+
+    var movs = getGastos().filter(function (g) {
+      return g.tercero_id === tercero.id;
+    }).sort(function (a, b) {
+      var da = getGastoDate(a);
+      var db = getGastoDate(b);
+      if (da !== db) return da.localeCompare(db);
+      return String(a.actualizado_en || '').localeCompare(String(b.actualizado_en || ''));
+    });
+
+    movs.forEach(function (g) {
+      var m = Number(g.monto) || 0;
+      var s = String(g.tercero_sentido || '');
+      if (s === 'salida') {
+        saldo = round2(saldo + m);
+        totalPagado = round2(totalPagado + m);
+        cuotasMovs++;
+      } else if (s === 'entrada') {
+        saldo = round2(saldo - m);
+        totalCobrado = round2(totalCobrado + m);
+      } else if (s === 'interes') {
+        totalIntereses = round2(totalIntereses + m);
+      }
+      // desembolso_entrada / desembolso_salida ya están contemplados en monto_inicial
+    });
+
+    return {
+      saldo: round2(saldo),
+      totalPagado: totalPagado,
+      totalCobrado: totalCobrado,
+      totalIntereses: totalIntereses,
+      cuotasPagadas: (Number(tercero.cuotas_pagadas_inicial) || 0) + cuotasMovs,
+      movs: movs
+    };
+  }
+
   /* =========================================
      LÓGICA CONTABLE (SALDOS, TARJETAS, ANÁLISIS)
      ========================================= */
@@ -252,6 +327,10 @@
         bal -= monto;
       } else if (tipo === 'PagoTarjeta' && g.cuenta_id === id) {
         bal -= monto;
+      } else if (tipo === 'PrestamoMov' && g.estado === 'pagado' && g.cuenta_id === id) {
+        var sen = String(g.tercero_sentido || '');
+        if (sen === 'salida' || sen === 'desembolso_salida') bal -= monto;
+        else if (sen === 'entrada' || sen === 'desembolso_entrada') bal += monto;
       } else if (tipo === 'Transferencia') {
         if (g.cuenta_id === id) bal -= monto;
         if (g.cuenta_destino_id === id) {
@@ -265,7 +344,8 @@
   function computeCardPending(tarjetaId) {
     var items = getGastos().filter(function (g) {
       var tipo = String(g.tipo || 'Gasto');
-      return g.cuenta_id === tarjetaId && g.estado !== 'pagado' && (tipo === 'Gasto' || tipo === 'Vencimiento');
+      var isLoanCharge = tipo === 'PrestamoMov' && String(g.tercero_sentido || '') === 'salida';
+      return g.cuenta_id === tarjetaId && g.estado !== 'pagado' && (tipo === 'Gasto' || tipo === 'Vencimiento' || isLoanCharge);
     }).sort(function (a, b) {
       return String(getGastoDate(a)).localeCompare(String(getGastoDate(b)));
     });
@@ -299,7 +379,7 @@
 
     monthItems.forEach(function (g) {
       var tipo = String(g.tipo || 'Gasto');
-      if (tipo === 'Transferencia' || tipo === 'PagoTarjeta') return;
+      if (tipo === 'Transferencia' || tipo === 'PagoTarjeta' || tipo === 'PrestamoMov') return;
       var cur = String(g.moneda || 'ARS').toUpperCase() === 'USD' ? 'USD' : 'ARS';
       var monto = Number(g.monto) || 0;
 
@@ -348,7 +428,7 @@
 
     getGastos().forEach(function (g) {
       var tipo = String(g.tipo || 'Gasto');
-      if (tipo === 'Transferencia' || tipo === 'PagoTarjeta' || tipo === 'Ingreso') return;
+      if (tipo === 'Transferencia' || tipo === 'PagoTarjeta' || tipo === 'Ingreso' || tipo === 'PrestamoMov') return;
       if (g.estado !== 'pendiente' || !g.fecha_vencimiento) return;
       if (g.cuenta_id && isTarjetaCuenta(g.cuenta_id)) return;
       var d = U.daysUntil(g.fecha_vencimiento);
@@ -376,6 +456,24 @@
         date: dueISO,
         level: d <= 2 ? 'danger' : 'warn',
         title: 'Tarjeta ' + card.nombre + (parts.length ? ' (' + parts.join(' + ') + ')' : ''),
+        detail: d === 0 ? 'Vence hoy' : 'Vence en ' + d + 'd',
+        overdue: false
+      });
+    });
+
+    getTerceros().forEach(function (ter) {
+      if (!ter.dia_vencimiento) return;
+      var sum = computeTerceroSummary(ter);
+      var hasPendingCuotas = ter.cuotas_total > 0 && sum.cuotasPagadas < ter.cuotas_total;
+      if (sum.saldo >= 0 && !hasPendingCuotas) return;
+      var dueISO = getNextDueDateForDay(ter.dia_vencimiento);
+      var d = U.daysUntil(dueISO);
+      if (d === null || d > 7) return;
+      var lblAmt = ter.monto_cuota > 0 ? ' (' + U.formatCurrency(ter.monto_cuota, ter.moneda) + ')' : '';
+      alerts.push({
+        date: dueISO,
+        level: d <= 2 ? 'danger' : 'warn',
+        title: (TERCERO_ICONS[ter.subtipo] || '🤝') + ' ' + ter.nombre + lblAmt,
         detail: d === 0 ? 'Vence hoy' : 'Vence en ' + d + 'd',
         overdue: false
       });
@@ -647,12 +745,15 @@
       var isIngreso = tipo === 'Ingreso';
       var isTransf = tipo === 'Transferencia';
       var isPagoTc = tipo === 'PagoTarjeta';
+      var isPrestMov = tipo === 'PrestamoMov';
+      var pSentido = String(g.tercero_sentido || '');
       var onCard = Boolean(g.cuenta_id && isTarjetaCuenta(g.cuenta_id) && !isPagoTc);
-      var d = !isPaid && !isIngreso && !isTransf && !isPagoTc && !onCard && g.fecha_vencimiento ? U.daysUntil(g.fecha_vencimiento) : null;
+      var d = !isPaid && !isIngreso && !isTransf && !isPagoTc && !isPrestMov && !onCard && g.fecha_vencimiento ? U.daysUntil(g.fecha_vencimiento) : null;
       var overdue = d !== null && d < 0;
 
       var cta = getCuentaById(g.cuenta_id);
       var ctaDest = getCuentaById(g.cuenta_destino_id);
+      var terObj = g.tercero_id ? getTerceroById(g.tercero_id) : null;
       var fechaStr = getGastoDate(g) ? U.formatDateEs(getGastoDate(g)) : '';
       var metaParts = [];
       if (isTransf) {
@@ -660,6 +761,9 @@
         if (g.tipo_cambio > 0) metaParts.push('TC ' + g.tipo_cambio);
       } else if (isPagoTc) {
         metaParts.push((cta ? cta.nombre : '?') + ' → ' + (ctaDest ? ctaDest.nombre : 'Tarjeta'));
+      } else if (isPrestMov) {
+        metaParts.push(terObj ? terObj.nombre : 'Préstamo / Tercero');
+        if (cta) metaParts.push((ACCOUNT_ICONS[cta.tipo] || '') + ' ' + cta.nombre);
       } else {
         metaParts.push(normalizeMainCategory(g.categoria, tipo));
         if (cta) metaParts.push((ACCOUNT_ICONS[cta.tipo] || '') + ' ' + cta.nombre);
@@ -677,6 +781,9 @@
         amountHtml = '<div class="gasto-amount transfer">⇄ ' + U.formatCurrency(g.monto, g.moneda) + destTxt + '</div>';
       } else if (isPagoTc) {
         amountHtml = '<div class="gasto-amount cardpay">💳 ' + U.formatCurrency(g.monto, g.moneda) + '</div>';
+      } else if (isPrestMov) {
+        var isIn = pSentido === 'entrada' || pSentido === 'desembolso_entrada';
+        amountHtml = '<div class="gasto-amount ' + (isIn ? 'income' : 'transfer') + '">' + (isIn ? '+ ' : '− ') + U.formatCurrency(g.monto, g.moneda) + '</div>';
       } else {
         amountHtml = '<div class="gasto-amount">− ' + U.formatCurrency(g.monto, g.moneda) + '</div>';
       }
@@ -686,6 +793,8 @@
         badges.push('<span class="badge badge-teal">Transferencia</span>');
       } else if (isPagoTc) {
         badges.push('<span class="badge badge-purple">Pago tarjeta</span>');
+      } else if (isPrestMov) {
+        badges.push('<span class="badge badge-teal">Préstamo</span>');
       } else if (isIngreso) {
         badges.push('<span class="badge ' + (isPaid ? 'badge-taken' : 'badge-warning') + '">' + (isPaid ? 'Cobrado' : 'Pendiente') + '</span>');
       } else if (onCard && !isPaid) {
@@ -693,16 +802,22 @@
       } else {
         badges.push('<span class="badge ' + (isPaid ? 'badge-taken' : overdue ? 'badge-skipped' : 'badge-warning') + '">' + (isPaid ? 'Pagado' : overdue ? 'Vencido' : 'Pendiente') + '</span>');
       }
+      if (terObj && !isPrestMov) {
+        badges.push('<span class="badge badge-teal">🤝 ' + U.escapeHtml(terObj.nombre) + '</span>');
+      }
       if (g.cuotas_total > 1) {
         badges.push('<span class="badge badge-pending">Cuota ' + g.cuota_actual + '/' + g.cuotas_total + '</span>');
       }
       if (String(g.notas || '').indexOf('[cargo-resumen]') !== -1) {
         badges.push('<span class="badge badge-warning">Cargo resumen</span>');
       }
+      if (String(g.notas || '').indexOf('[interes-prestamo]') !== -1) {
+        badges.push('<span class="badge badge-warning">Interés</span>');
+      }
 
-      var typeCls = isIngreso ? 'tipo-ingreso' : isTransf ? 'tipo-transferencia' : isPagoTc ? 'tipo-pagotarjeta' : (tipo === 'Vencimiento' ? 'tipo-vencimiento' : '');
-      var canToggle = !isTransf && !isPagoTc && !(onCard && g.tarjeta_pago_id);
-      var canEdit = !isPagoTc;
+      var typeCls = isIngreso ? 'tipo-ingreso' : (isTransf || isPrestMov) ? 'tipo-transferencia' : isPagoTc ? 'tipo-pagotarjeta' : (tipo === 'Vencimiento' ? 'tipo-vencimiento' : '');
+      var canToggle = !isTransf && !isPagoTc && !isPrestMov && !(onCard && g.tarjeta_pago_id);
+      var canEdit = !isPagoTc && !isPrestMov;
 
       return (
         '<div class="gasto-card-compact ' + typeCls + (overdue ? ' is-overdue' : '') + '">' +
@@ -747,10 +862,11 @@
             '<div class="cuenta-balance ' + (bal < 0 ? 'negative' : bal > 0 ? 'positive' : '') + '">' + U.formatCurrency(bal, cur) + '</div>' +
           '</div>' +
           '<div class="cuenta-actions">' +
-            '<button type="button" class="btn btn-xs btn-primary-soft" data-gasto-action="quick-transf" data-id="' + U.escapeHtml(c.id) + '">⇄ Transferir</button>' +
-            '<button type="button" class="btn btn-xs btn-outline" data-gasto-action="filter-cta" data-id="' + U.escapeHtml(c.id) + '">Ver mov.</button>' +
-            '<button type="button" class="btn btn-xs btn-outline" data-gasto-action="edit-cta" data-id="' + U.escapeHtml(c.id) + '">✏️</button>' +
-            '<button type="button" class="btn btn-xs btn-danger-soft" data-gasto-action="delete-cta" data-id="' + U.escapeHtml(c.id) + '">×</button>' +
+            '<button type="button" class="btn btn-xs btn-primary-soft" data-gasto-action="quick-transf" data-id="' + U.escapeHtml(c.id) + '">⇄ Transf.</button>' +
+            '<button type="button" class="btn btn-xs btn-outline" data-gasto-action="filter-cta" data-id="' + U.escapeHtml(c.id) + '">Movs.</button>' +
+            '<span class="cta-spacer"></span>' +
+            '<button type="button" class="btn btn-xs btn-outline" data-gasto-action="edit-cta" data-id="' + U.escapeHtml(c.id) + '" title="Editar">✏️</button>' +
+            '<button type="button" class="btn btn-xs btn-danger-soft" data-gasto-action="delete-cta" data-id="' + U.escapeHtml(c.id) + '" title="Eliminar">×</button>' +
           '</div>' +
         '</div>'
       );
@@ -792,11 +908,12 @@
             '</div>' +
           '</div>' +
           '<div class="cuenta-actions">' +
-            '<button type="button" class="btn btn-xs btn-primary" data-gasto-action="pay-card" data-id="' + U.escapeHtml(t.id) + '" ' + (pend.count === 0 ? 'disabled' : '') + '>💳 Pagar tarjeta</button>' +
-            '<button type="button" class="btn btn-xs btn-primary-soft" data-gasto-action="add-card-gasto" data-id="' + U.escapeHtml(t.id) + '">+ Consumo</button>' +
+            '<button type="button" class="btn btn-xs btn-primary" data-gasto-action="pay-card" data-id="' + U.escapeHtml(t.id) + '" ' + (pend.count === 0 ? 'disabled' : '') + '>💳 Pagar</button>' +
+            '<button type="button" class="btn btn-xs btn-primary-soft" data-gasto-action="add-card-gasto" data-id="' + U.escapeHtml(t.id) + '">+ Cons.</button>' +
             '<button type="button" class="btn btn-xs btn-outline" data-gasto-action="filter-cta" data-id="' + U.escapeHtml(t.id) + '">Ver</button>' +
-            '<button type="button" class="btn btn-xs btn-outline" data-gasto-action="edit-cta" data-id="' + U.escapeHtml(t.id) + '">✏️</button>' +
-            '<button type="button" class="btn btn-xs btn-danger-soft" data-gasto-action="delete-cta" data-id="' + U.escapeHtml(t.id) + '">×</button>' +
+            '<span class="cta-spacer"></span>' +
+            '<button type="button" class="btn btn-xs btn-outline" data-gasto-action="edit-cta" data-id="' + U.escapeHtml(t.id) + '" title="Editar">✏️</button>' +
+            '<button type="button" class="btn btn-xs btn-danger-soft" data-gasto-action="delete-cta" data-id="' + U.escapeHtml(t.id) + '" title="Eliminar">×</button>' +
           '</div>' +
         '</div>'
       );
@@ -846,6 +963,82 @@
       : '<div class="text-muted">Los conceptos que escribas al cargar movimientos se guardarán aquí automáticamente.</div>';
   }
 
+  function renderPrestamos() {
+    var all = getTerceros();
+    var debeArs = 0, debeUsd = 0, cobraArs = 0, cobraUsd = 0;
+    all.forEach(function (t) {
+      var s = computeTerceroSummary(t);
+      var cur = String(t.moneda || 'ARS').toUpperCase() === 'USD' ? 'USD' : 'ARS';
+      if (s.saldo < 0) {
+        if (cur === 'USD') debeUsd = round2(debeUsd + Math.abs(s.saldo));
+        else debeArs = round2(debeArs + Math.abs(s.saldo));
+      } else if (s.saldo > 0) {
+        if (cur === 'USD') cobraUsd = round2(cobraUsd + s.saldo);
+        else cobraArs = round2(cobraArs + s.saldo);
+      }
+    });
+
+    U.byId('gastosPrestamosTotals').innerHTML =
+      '<div class="stat-card"><div class="stat-value" style="font-size:1rem;color:var(--danger)">' +
+        U.formatCurrency(debeArs, 'ARS') + (debeUsd > 0 ? '<div style="font-size:0.78rem">' + U.formatCurrency(debeUsd, 'USD') + '</div>' : '') +
+      '</div><div class="stat-label">Debemos</div></div>' +
+      '<div class="stat-card"><div class="stat-value" style="font-size:1rem;color:var(--success)">' +
+        U.formatCurrency(cobraArs, 'ARS') + (cobraUsd > 0 ? '<div style="font-size:0.78rem">' + U.formatCurrency(cobraUsd, 'USD') + '</div>' : '') +
+      '</div><div class="stat-label">Nos deben</div></div>';
+
+    setChipActive('prestamosFilterChips', activePrestamosFilter);
+    var filtered = all.filter(function (t) {
+      if (activePrestamosFilter === 'creditos') return t.subtipo === 'bancario' || t.subtipo === 'plan_ahorro';
+      if (activePrestamosFilter === 'personal') return t.subtipo === 'personal';
+      return true;
+    });
+
+    var grid = U.byId('gastosPrestamosGrid');
+    if (!filtered.length) {
+      grid.innerHTML = '<div class="card empty-state">Cargá créditos bancarios, planes de ahorro o cuentas con familiares/amigos con "+ Nuevo".</div>';
+      return;
+    }
+
+    grid.innerHTML = filtered.map(function (t) {
+      var s = computeTerceroSummary(t);
+      var cur = String(t.moneda || 'ARS').toUpperCase() === 'USD' ? 'USD' : 'ARS';
+      var salLabel = s.saldo < 0 ? 'Debemos' : (s.saldo > 0 ? 'Nos deben' : 'Al día');
+      var salColor = s.saldo < 0 ? 'var(--danger)' : (s.saldo > 0 ? 'var(--success)' : 'var(--text-muted)');
+      var meta = [TERCERO_LABELS[t.subtipo] || 'Externo', cur];
+      if (t.dia_vencimiento) meta.push('Vence día ' + t.dia_vencimiento);
+      if (t.cuotas_total > 0) meta.push(s.cuotasPagadas + '/' + t.cuotas_total + ' cuotas');
+      if (t.monto_cuota > 0) meta.push('cuota ~' + U.formatCurrency(t.monto_cuota, cur));
+
+      var pct = (t.cuotas_total > 0) ? Math.min(100, Math.round((s.cuotasPagadas / t.cuotas_total) * 100)) : -1;
+      var primaryBtn = s.saldo > 0
+        ? '<button type="button" class="btn btn-xs btn-teal" data-gasto-action="ter-cobrar" data-id="' + U.escapeHtml(t.id) + '">💰 Cobrar</button>'
+        : '<button type="button" class="btn btn-xs btn-primary" data-gasto-action="ter-pagar" data-id="' + U.escapeHtml(t.id) + '">💸 Pagar</button>';
+
+      return (
+        '<div class="cuenta-card" style="border-left-color:' + U.escapeHtml(t.color || '#d97706') + '">' +
+          '<div class="cuenta-head">' +
+            '<div style="min-width:0">' +
+              '<div class="cuenta-name">' + (TERCERO_ICONS[t.subtipo] || '🤝') + ' ' + U.escapeHtml(t.nombre) + '</div>' +
+              '<div class="cuenta-type">' + U.escapeHtml(meta.join(' · ')) + '</div>' +
+            '</div>' +
+            '<div style="text-align:right;flex-shrink:0">' +
+              '<div class="cuenta-balance" style="color:' + salColor + '">' + U.formatCurrency(Math.abs(s.saldo), cur) + '</div>' +
+              '<div class="text-muted" style="font-size:0.7rem">' + salLabel + '</div>' +
+            '</div>' +
+          '</div>' +
+          (pct >= 0 ? '<div class="prestamo-progress"><div class="prestamo-progress-fill" style="width:' + pct + '%"></div></div>' : '') +
+          '<div class="cuenta-actions">' +
+            primaryBtn +
+            '<button type="button" class="btn btn-xs btn-primary-soft" data-gasto-action="ter-estado" data-id="' + U.escapeHtml(t.id) + '">📋 Estado</button>' +
+            '<span class="cta-spacer"></span>' +
+            '<button type="button" class="btn btn-xs btn-outline" data-gasto-action="edit-ter" data-id="' + U.escapeHtml(t.id) + '" title="Editar">✏️</button>' +
+            '<button type="button" class="btn btn-xs btn-danger-soft" data-gasto-action="delete-ter" data-id="' + U.escapeHtml(t.id) + '" title="Eliminar">×</button>' +
+          '</div>' +
+        '</div>'
+      );
+    }).join('');
+  }
+
   function render() {
     var dObj = U.fromISO(currentMonth + '-01');
     U.byId('gastosMonthLabel').textContent = dObj.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
@@ -853,14 +1046,16 @@
     document.querySelectorAll('[data-gastos-tab]').forEach(function (btn) {
       btn.classList.toggle('active', btn.dataset.gastosTab === activeSubTab);
     });
-    U.byId('gastosMonthBar').classList.toggle('hidden', activeSubTab === 'cuentas');
+    U.byId('gastosMonthBar').classList.toggle('hidden', activeSubTab === 'cuentas' || activeSubTab === 'prestamos');
     U.byId('gastos-panel-movimientos').classList.toggle('hidden', activeSubTab !== 'movimientos');
     U.byId('gastos-panel-cuentas').classList.toggle('hidden', activeSubTab !== 'cuentas');
+    U.byId('gastos-panel-prestamos').classList.toggle('hidden', activeSubTab !== 'prestamos');
     U.byId('gastos-panel-resumen').classList.toggle('hidden', activeSubTab !== 'resumen');
 
     var analysis = computeMonthAnalysis(currentMonth);
     if (activeSubTab === 'movimientos') renderMovimientos(analysis);
     else if (activeSubTab === 'cuentas') renderCuentasYTablas();
+    else if (activeSubTab === 'prestamos') renderPrestamos();
     else renderResumen(analysis);
   }
 
@@ -1237,6 +1432,188 @@
   }
 
   /* =========================================
+     MODALES DE PRÉSTAMOS / TERCEROS (v2.17)
+     ========================================= */
+  function syncTerceroModalUI() {
+    var sub = U.byId('terSubtipo').value || 'bancario';
+    var dir = U.byId('terDireccion').value || 'debemos';
+    var isNew = !U.byId('terId').value;
+    var isCorr = dir === 'corriente';
+    var isCredit = sub === 'bancario' || sub === 'plan_ahorro';
+    setChipActive('terSubtipoChips', sub);
+    setChipActive('terDirChips', dir);
+    setChipActive('terMonedaChips', U.byId('terMoneda').value || 'ARS');
+    U.byId('terMontoWrap').classList.toggle('hidden', isCorr);
+    U.byId('terCuotasWrap').classList.toggle('hidden', !isCredit && isCorr);
+    U.byId('terCuotasPrevWrap').classList.toggle('hidden', !isCredit && isCorr);
+    U.byId('terCuotaMontoWrap').classList.toggle('hidden', isCorr);
+    U.byId('terDiaVencWrap').classList.toggle('hidden', isCorr);
+
+    var showAcred = isNew && !isCorr && (Number(U.byId('terMontoInicial').value) || 0) > 0;
+    U.byId('terAcreditarWrap').classList.toggle('hidden', !showAcred);
+    U.byId('terAcreditarLabel').textContent = dir === 'debemos'
+      ? 'Acreditar este dinero en una caja (ingreso)'
+      : 'Descontar este préstamo de una caja (egreso)';
+    U.byId('terAcreditarCuentaId').classList.toggle('hidden', !showAcred || !U.byId('terAcreditarCheck').checked);
+
+    U.byId('terColorChips').querySelectorAll('.color-swatch').forEach(function (sw) {
+      sw.classList.toggle('active', sw.dataset.val === U.byId('terColor').value);
+    });
+  }
+
+  function openTerceroModal(id) {
+    U.byId('terceroForm').reset();
+    U.byId('terAcreditarCheck').checked = false;
+    var cajas = getCajas();
+    U.byId('terAcreditarCuentaId').innerHTML = cajas.map(function (c) {
+      return '<option value="' + U.escapeHtml(c.id) + '">' + (ACCOUNT_ICONS[c.tipo] || '💼') + ' ' + U.escapeHtml(c.nombre + ' (' + c.moneda + ')') + '</option>';
+    }).join('');
+
+    if (id) {
+      var t = getTerceroById(id);
+      if (!t) return;
+      U.byId('terceroModalTitle').textContent = 'Editar Crédito / Tercero';
+      U.byId('terId').value = t.id;
+      U.byId('terSubtipo').value = t.subtipo || 'personal';
+      U.byId('terDireccion').value = t.direccion || 'debemos';
+      U.byId('terNombre').value = t.nombre || '';
+      U.byId('terMoneda').value = t.moneda || 'ARS';
+      U.byId('terMontoInicial').value = Number(t.monto_inicial) || 0;
+      U.byId('terCuotasTotal').value = Number(t.cuotas_total) || 0;
+      U.byId('terCuotasPrevias').value = Number(t.cuotas_pagadas_inicial) || 0;
+      U.byId('terMontoCuota').value = Number(t.monto_cuota) || 0;
+      U.byId('terDiaVenc').value = t.dia_vencimiento || '';
+      U.byId('terColor').value = t.color || '#d97706';
+      U.byId('terNotas').value = t.notas || '';
+    } else {
+      U.byId('terceroModalTitle').textContent = 'Nuevo Crédito / Tercero';
+      U.byId('terId').value = '';
+      U.byId('terSubtipo').value = 'bancario';
+      U.byId('terDireccion').value = 'debemos';
+      U.byId('terMoneda').value = 'ARS';
+      U.byId('terMontoInicial').value = '0';
+      U.byId('terCuotasTotal').value = '0';
+      U.byId('terCuotasPrevias').value = '0';
+      U.byId('terMontoCuota').value = '0';
+      U.byId('terColor').value = '#d97706';
+    }
+    syncTerceroModalUI();
+    UI.openModal('terceroModal');
+  }
+
+  function syncTerceroMovUI() {
+    var ter = getTerceroById(U.byId('tmTerceroId').value);
+    var sentido = U.byId('tmSentido').value || 'salida';
+    var isCredit = Boolean(ter && (ter.subtipo === 'bancario' || ter.subtipo === 'plan_ahorro'));
+    setChipActive('tmSentidoChips', sentido);
+    U.byId('tmInteresWrap').classList.toggle('hidden', !(sentido === 'salida' && isCredit));
+    U.byId('tmCuotaNumWrap').classList.toggle('hidden', !(sentido === 'salida' && ter && ter.cuotas_total > 0));
+    U.byId('tmCategoriaWrap').classList.toggle('hidden', !U.byId('tmContarGasto').checked);
+    U.byId('tmMonedaBadge').textContent = (ter && ter.moneda) || 'ARS';
+
+    var box = U.byId('tmCategoriaChips');
+    var hid = U.byId('tmCategoria');
+    box.innerHTML = MAIN_CATS_EGRESO.map(function (c) {
+      return '<button type="button" class="chip-btn ' + (c.nombre === hid.value ? 'active' : '') + '" data-val="' + U.escapeHtml(c.nombre) + '">' +
+        '<span class="cat-ic">' + U.escapeHtml(c.icono) + '</span><span>' + U.escapeHtml(c.nombre) + '</span></button>';
+    }).join('');
+  }
+
+  function openTerceroMovModal(terceroId, sentido) {
+    var ter = getTerceroById(terceroId);
+    if (!ter) return;
+    U.byId('terceroMovForm').reset();
+    U.byId('tmTerceroId').value = ter.id;
+    U.byId('tmSentido').value = sentido || 'salida';
+    U.byId('tmModalTitle').textContent = (sentido === 'entrada' ? 'Cobrar / Recibir · ' : 'Pagar / Prestar · ') + ter.nombre;
+    U.byId('tmFecha').value = U.getTodayISO();
+    U.byId('tmIntereses').value = '0';
+
+    var sum = computeTerceroSummary(ter);
+    var isCredit = ter.subtipo === 'bancario' || ter.subtipo === 'plan_ahorro';
+    if (sentido === 'salida' && ter.monto_cuota > 0) {
+      U.byId('tmMonto').value = ter.monto_cuota;
+    } else if (sentido === 'entrada' && sum.saldo > 0) {
+      U.byId('tmMonto').value = sum.saldo;
+    }
+    if (sentido === 'salida' && ter.cuotas_total > 0) {
+      U.byId('tmCuotaNum').value = sum.cuotasPagadas + 1;
+      U.byId('tmConcepto').value = 'Cuota ' + (sum.cuotasPagadas + 1) + '/' + ter.cuotas_total + ' · ' + ter.nombre;
+    }
+    U.byId('tmContarGasto').checked = isCredit && sentido === 'salida' && ter.subtipo === 'plan_ahorro';
+    U.byId('tmCategoria').value = ter.subtipo === 'plan_ahorro' ? 'Vehículo' : 'Otros';
+
+    var cuentasOpts = '<option value="">Sin caja (solo estado de cuenta)</option>' +
+      getCuentas().map(function (c) {
+        var extra = c.tipo === 'tarjeta' ? ' (ARS/USD)' : (' (' + c.moneda + ')');
+        return '<option value="' + U.escapeHtml(c.id) + '">' + (ACCOUNT_ICONS[c.tipo] || '💼') + ' ' + U.escapeHtml(c.nombre + extra) + '</option>';
+      }).join('');
+    var sel = U.byId('tmCuentaId');
+    sel.innerHTML = cuentasOpts;
+    var last = getLastUsedCuentaId();
+    if (last && getCuentaById(last)) sel.value = last;
+    else if (getCajas()[0]) sel.value = getCajas()[0].id;
+
+    renderUserChips('tmPagadoPorChips', 'tmPagadoPor', getMyEmail());
+    syncTerceroMovUI();
+    UI.openModal('terceroMovModal');
+  }
+
+  function openTerceroEstadoModal(terceroId) {
+    var ter = getTerceroById(terceroId);
+    if (!ter) return;
+    currentEstadoTerceroId = ter.id;
+    var cur = String(ter.moneda || 'ARS').toUpperCase() === 'USD' ? 'USD' : 'ARS';
+    var sum = computeTerceroSummary(ter);
+    var salColor = sum.saldo < 0 ? 'var(--danger)' : (sum.saldo > 0 ? 'var(--success)' : 'var(--text-muted)');
+    var salLbl = sum.saldo < 0 ? 'Debemos' : (sum.saldo > 0 ? 'Nos deben' : 'Al día');
+
+    U.byId('teModalTitle').textContent = (TERCERO_ICONS[ter.subtipo] || '🤝') + ' ' + ter.nombre;
+    U.byId('teSummaryBox').innerHTML =
+      '<div class="gastos-kpi-pill"><div class="kpi-lbl">' + salLbl + '</div><div class="kpi-val" style="color:' + salColor + '">' + U.formatCurrency(Math.abs(sum.saldo), cur) + '</div></div>' +
+      '<div class="gastos-kpi-pill"><div class="kpi-lbl">Pagado/Prest.</div><div class="kpi-val">' + U.formatCurrency(sum.totalPagado, cur) + '</div></div>' +
+      '<div class="gastos-kpi-pill"><div class="kpi-lbl">Cobrado/Recib.</div><div class="kpi-val" style="color:var(--success)">' + U.formatCurrency(sum.totalCobrado, cur) + '</div></div>';
+
+    var running = ter.direccion === 'debemos' ? -(Number(ter.monto_inicial) || 0) : (ter.direccion === 'nos_deben' ? (Number(ter.monto_inicial) || 0) : 0);
+    var rows = [];
+    if (ter.direccion !== 'corriente' && (Number(ter.monto_inicial) || 0) > 0) {
+      rows.push(
+        '<div class="te-mov-row">' +
+          '<div class="te-mov-main"><div style="font-weight:700">Saldo / capital inicial</div><div class="text-muted" style="font-size:0.72rem">' + U.escapeHtml(TERCERO_LABELS[ter.subtipo] || '') + '</div></div>' +
+          '<div class="te-mov-right"><div style="font-weight:800">' + U.formatCurrency(ter.monto_inicial, cur) + '</div><div class="text-muted" style="font-size:0.7rem">Saldo: ' + U.formatCurrency(running, cur) + '</div></div>' +
+        '</div>'
+      );
+    }
+
+    sum.movs.forEach(function (g) {
+      var sen = String(g.tercero_sentido || '');
+      var m = Number(g.monto) || 0;
+      if (sen === 'salida') running = round2(running + m);
+      else if (sen === 'entrada') running = round2(running - m);
+      var cta = getCuentaById(g.cuenta_id);
+      var meta = [U.formatDateEs(getGastoDate(g))];
+      if (cta) meta.push(cta.nombre);
+      if (sen === 'interes') meta.push('Interés (gasto)');
+      else if (sen === 'desembolso_entrada' || sen === 'desembolso_salida') meta.push('Desembolso caja');
+      else if (g.tipo === 'Gasto') meta.push('En gastos');
+
+      var amtColor = sen === 'entrada' ? 'var(--success)' : (sen === 'interes' ? 'var(--warning)' : 'var(--text-main)');
+      var sign = (sen === 'entrada' || sen === 'desembolso_entrada') ? '+ ' : '− ';
+      rows.push(
+        '<div class="te-mov-row">' +
+          '<div class="te-mov-main"><div style="font-weight:700">' + U.escapeHtml(g.concepto) + '</div><div class="text-muted" style="font-size:0.72rem">' + U.escapeHtml(meta.join(' · ')) + '</div></div>' +
+          '<div class="te-mov-right"><div style="font-weight:800;color:' + amtColor + '">' + sign + U.formatCurrency(m, g.moneda || cur) + '</div>' +
+          (sen === 'salida' || sen === 'entrada' ? '<div class="text-muted" style="font-size:0.7rem">Saldo: ' + U.formatCurrency(running, cur) + '</div>' : '') +
+          '</div>' +
+        '</div>'
+      );
+    });
+
+    U.byId('teListBody').innerHTML = rows.length ? rows.join('') : '<div class="text-muted" style="padding:0.6rem">Sin movimientos registrados todavía.</div>';
+    UI.openModal('terceroEstadoModal');
+  }
+
+  /* =========================================
      EVENTOS
      ========================================= */
   function bindChipGroup(containerId, hiddenInputId, onSelect) {
@@ -1340,6 +1717,100 @@
         custom.classList.add('hidden');
         custom.required = false;
       }
+    });
+
+    // Gestión de Préstamos / Terceros
+    U.byId('prestamosFilterChips').addEventListener('click', function (e) {
+      var btn = e.target.closest('.chip-btn');
+      if (!btn) return;
+      activePrestamosFilter = btn.dataset.val || 'todos';
+      renderPrestamos();
+    });
+    U.byId('btnAddTercero').addEventListener('click', function () { openTerceroModal(); });
+    bindChipGroup('terSubtipoChips', 'terSubtipo', syncTerceroModalUI);
+    bindChipGroup('terDirChips', 'terDireccion', syncTerceroModalUI);
+    bindChipGroup('terMonedaChips', 'terMoneda', syncTerceroModalUI);
+    U.byId('terMontoInicial').addEventListener('input', syncTerceroModalUI);
+    U.byId('terAcreditarCheck').addEventListener('change', syncTerceroModalUI);
+    U.byId('terColorChips').addEventListener('click', function (e) {
+      var sw = e.target.closest('.color-swatch');
+      if (!sw) return;
+      U.byId('terColor').value = sw.dataset.val;
+      syncTerceroModalUI();
+    });
+    U.byId('terceroForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var idVal = U.byId('terId').value;
+      var isNew = !idVal;
+      var dir = U.byId('terDireccion').value || 'debemos';
+      var acredit = isNew && dir !== 'corriente' && U.byId('terAcreditarCheck').checked && U.byId('terAcreditarCuentaId').value;
+      var payload = {
+        id: isNew ? U.uid('ter') : idVal,
+        _isNew: isNew,
+        nombre: U.byId('terNombre').value.trim(),
+        subtipo: U.byId('terSubtipo').value || 'personal',
+        direccion: dir,
+        moneda: U.byId('terMoneda').value || 'ARS',
+        monto_inicial: dir === 'corriente' ? 0 : (Number(U.byId('terMontoInicial').value) || 0),
+        cuotas_total: Number(U.byId('terCuotasTotal').value) || 0,
+        cuotas_pagadas_inicial: Number(U.byId('terCuotasPrevias').value) || 0,
+        monto_cuota: Number(U.byId('terMontoCuota').value) || 0,
+        dia_vencimiento: Number(U.byId('terDiaVenc').value) || 0,
+        color: U.byId('terColor').value || '#d97706',
+        notas: U.byId('terNotas').value.trim(),
+        acreditar_cuenta_id: acredit ? U.byId('terAcreditarCuentaId').value : '',
+        desembolso_id: acredit ? U.uid('gas') : '',
+        fecha_desembolso: U.getTodayISO()
+      };
+      if (!payload.nombre) { UI.showToast('Ingresá un nombre.'); return; }
+      UI.closeModal('terceroModal');
+      SYNC.mutate('gastos_saveTercero', payload);
+      UI.showToast(isNew ? 'Registro creado' : 'Actualizado');
+    });
+
+    bindChipGroup('tmSentidoChips', 'tmSentido', syncTerceroMovUI);
+    bindChipGroup('tmCategoriaChips', 'tmCategoria');
+    bindChipGroup('tmPagadoPorChips', 'tmPagadoPor');
+    U.byId('tmContarGasto').addEventListener('change', syncTerceroMovUI);
+    U.byId('terceroMovForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var terId = U.byId('tmTerceroId').value;
+      var ter = getTerceroById(terId);
+      var monto = Number(U.byId('tmMonto').value) || 0;
+      var intereses = Number(U.byId('tmIntereses').value) || 0;
+      if (monto <= 0 && intereses <= 0) { UI.showToast('Ingresá un monto mayor a 0.'); return; }
+      var ctaId = U.byId('tmCuentaId').value || '';
+      if (ctaId) setLastUsedCuentaId(ctaId);
+      var payload = {
+        id: U.uid('gas'),
+        intereses_id: intereses > 0 ? U.uid('gas') : '',
+        tercero_id: terId,
+        sentido: U.byId('tmSentido').value || 'salida',
+        cuenta_id: ctaId,
+        monto: monto,
+        intereses: intereses,
+        moneda: (ter && ter.moneda) || 'ARS',
+        fecha: U.byId('tmFecha').value || U.getTodayISO(),
+        concepto: U.byId('tmConcepto').value.trim(),
+        cuota_actual: Number(U.byId('tmCuotaNum').value) || 0,
+        cuotas_total: ter ? (Number(ter.cuotas_total) || 0) : 0,
+        contar_gasto: U.byId('tmContarGasto').checked,
+        categoria: U.byId('tmCategoria').value || 'Otros',
+        pagado_por: U.byId('tmPagadoPor').value || getMyEmail(),
+        notas: U.byId('tmNotas').value.trim()
+      };
+      UI.closeModal('terceroMovModal');
+      SYNC.mutate('gastos_saveTerceroMov', payload);
+      UI.showToast('Movimiento registrado');
+    });
+
+    U.byId('btnTeQuickPagar').addEventListener('click', function () {
+      UI.closeModal('terceroEstadoModal');
+      if (currentEstadoTerceroId) openTerceroMovModal(currentEstadoTerceroId, 'salida');
+    });
+    U.byId('btnTeQuickCobrar').addEventListener('click', function () {
+      UI.closeModal('terceroEstadoModal');
+      if (currentEstadoTerceroId) openTerceroMovModal(currentEstadoTerceroId, 'entrada');
     });
 
     // Gestión de conceptos en Resumen
@@ -1722,6 +2193,19 @@
           SYNC.mutate('gastos_deleteCategoria', { id: id });
           UI.showToast('Concepto quitado');
         });
+      } else if (act === 'edit-ter') {
+        openTerceroModal(id);
+      } else if (act === 'delete-ter') {
+        UI.openConfirm('Eliminar crédito / tercero', '<p>¿Eliminar de la lista? Los movimientos históricos se conservan.</p>', 'Eliminar', function () {
+          SYNC.mutate('gastos_deleteTercero', { id: id });
+          UI.showToast('Eliminado');
+        });
+      } else if (act === 'ter-pagar') {
+        openTerceroMovModal(id, 'salida');
+      } else if (act === 'ter-cobrar') {
+        openTerceroMovModal(id, 'entrada');
+      } else if (act === 'ter-estado') {
+        openTerceroEstadoModal(id);
       }
     });
   }
@@ -1743,6 +2227,7 @@
     computeAccountBalance: computeAccountBalance,
     computeCardPending: computeCardPending,
     computeMonthAnalysis: computeMonthAnalysis,
+    computeTerceroSummary: computeTerceroSummary,
     normalizeMainCategory: normalizeMainCategory,
     getConceptosForCategory: getConceptosForCategory
   };

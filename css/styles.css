@@ -2336,16 +2336,16 @@ textarea.form-control { min-height: 76px; resize: vertical; }
    ========================================= */
 .gastos-subtabs {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   margin-bottom: 0.65rem;
-  gap: 3px;
+  gap: 2px;
   padding: 3px;
 }
 
 .gastos-subtabs .seg-btn {
   min-height: 36px;
-  padding: 0.25rem 0.35rem;
-  font-size: 0.78rem;
+  padding: 0.25rem 0.2rem;
+  font-size: 0.74rem;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2579,12 +2579,24 @@ textarea.form-control { min-height: 76px; resize: vertical; }
 
 .cuenta-actions {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.3rem;
   margin-top: 0.5rem;
   padding-top: 0.45rem;
   border-top: 1px dashed var(--border-soft);
+  overflow-x: auto;
+}
+
+.cuenta-actions .btn-xs {
+  width: auto;
+  flex: 0 0 auto;
+  white-space: nowrap;
+  padding: 0.22rem 0.48rem;
+}
+
+.cuenta-actions .cta-spacer {
+  flex: 1 1 auto;
 }
 
 .tarjeta-pending-box {
@@ -2927,4 +2939,147 @@ textarea.form-control { min-height: 76px; resize: vertical; }
     grid-column: 1 / -1;
     max-width: none !important;
   }
+}
+
+/* =========================================
+   V2.17: PRÉSTAMOS / TERCEROS Y MEDICACIÓN
+   COMPACTA (2–3 LÍNEAS MÁX.)
+   ========================================= */
+.prestamos-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  margin-bottom: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.prestamos-toolbar .chip-btn {
+  min-height: 32px;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.76rem;
+}
+
+.prestamo-progress {
+  height: 6px;
+  background: var(--border-soft);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-top: 0.38rem;
+}
+
+.prestamo-progress-fill {
+  height: 100%;
+  background: var(--primary);
+  border-radius: 999px;
+}
+
+.te-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.4rem;
+  margin-bottom: 0.7rem;
+}
+
+.te-list-body {
+  max-height: 46vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.32rem;
+  margin-bottom: 0.65rem;
+}
+
+.te-mov-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  background: var(--bg-surface-alt);
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  padding: 0.4rem 0.55rem;
+  font-size: 0.82rem;
+}
+
+.te-mov-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.te-mov-right {
+  text-align: right;
+  flex-shrink: 0;
+}
+
+/* Tarjetas de Medicación compactas (2–3 líneas máx.) */
+.med-card-compact {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-soft);
+  border-left: 4px solid var(--primary);
+  border-radius: var(--radius-sm);
+  padding: 0.48rem 0.6rem;
+  box-shadow: var(--shadow-sm);
+}
+
+.med-card-compact.is-archived {
+  border-left-color: var(--border);
+  opacity: 0.82;
+}
+
+.med-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+}
+
+.med-main-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.med-title-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.28rem;
+  line-height: 1.2;
+}
+
+.med-name {
+  font-weight: 800;
+  font-size: 0.9rem;
+}
+
+.med-title-line .badge {
+  font-size: 0.62rem;
+  padding: 0.08rem 0.35rem;
+}
+
+.med-meta-line {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.med-notes-line {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+  font-style: italic;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.med-actions-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  flex-shrink: 0;
 }
