@@ -1,7 +1,10 @@
 /**
- * HOGAR — Módulo Gastos y Pagos 2.0 (js/modules/gastos.js)
- * Cuentas con moneda, tarjetas multimoneda (ARS/USD) con cuotas y pago consolidado,
- * transferencias entre cajas con tipo de cambio, categorías dinámicas y chip-pickers táctiles.
+ * HOGAR — Módulo Gastos y Pagos 2.0 (js/modules/gastos.js v2.16)
+ * - Tipo en 1 línea (4 botones)
+ * - Cuenta desplegable con memoria de última usada y "+ Nueva cuenta / tarjeta..."
+ * - Moneda inline junto a Monto (fija para cajas, alternable ARS/USD para tarjetas)
+ * - Jerarquía Categoría (máx. 5 botones) → Concepto (desplegable + auto-guardado)
+ * - Cuentas con moneda, tarjetas multimoneda con cuotas, pago consolidado y transferencias FX
  */
 (function () {
   'use strict';
@@ -19,7 +22,9 @@
   var pendingGastoFile = null;
   var pendingPtFile = null;
   var fxLastEdited = 'tc'; // 'tc' | 'dest'
-  var returnToGastoModalAfterCuenta = false;
+  var returnTargetAfterCuenta = ''; // '' | 'origin' | 'dest'
+  var lastValidOriginCuentaId = '';
+  var lastValidDestCuentaId = '';
 
   var ACCOUNT_ICONS = {
     efectivo: '💵',
@@ -35,18 +40,60 @@
     tarjeta: 'Tarjeta de crédito'
   };
 
-  var FALLBACK_CATS = [
-    { id: 'gcat_hogar', nombre: 'Hogar', tipo: 'egreso', icono: '🏠' },
-    { id: 'gcat_servicios', nombre: 'Servicios', tipo: 'egreso', icono: '💡' },
-    { id: 'gcat_comida', nombre: 'Comida', tipo: 'egreso', icono: '🛒' },
-    { id: 'gcat_vehiculo', nombre: 'Vehículo', tipo: 'egreso', icono: '🚗' },
-    { id: 'gcat_salud', nombre: 'Salud', tipo: 'egreso', icono: '❤️' },
-    { id: 'gcat_impuestos', nombre: 'Impuestos', tipo: 'egreso', icono: '🏛️' },
-    { id: 'gcat_financieros', nombre: 'Financieros', tipo: 'egreso', icono: '💳' },
-    { id: 'gcat_otros', nombre: 'Otros', tipo: 'ambos', icono: '📦' },
-    { id: 'gcat_sueldo', nombre: 'Sueldo', tipo: 'ingreso', icono: '💼' },
-    { id: 'gcat_otros_ing', nombre: 'Otros Ingresos', tipo: 'ingreso', icono: '📈' }
+  var MAIN_CATS_EGRESO = [
+    { nombre: 'Hogar', icono: '🏠' },
+    { nombre: 'Comida', icono: '🛒' },
+    { nombre: 'Vehículo', icono: '🚗' },
+    { nombre: 'Salud', icono: '❤️' },
+    { nombre: 'Otros', icono: '📦' }
   ];
+
+  var MAIN_CATS_INGRESO = [
+    { nombre: 'Sueldo', icono: '💼' },
+    { nombre: 'Honorarios', icono: '🧾' },
+    { nombre: 'Otros', icono: '📈' }
+  ];
+
+  var FALLBACK_CONCEPTOS = {
+    egreso: {
+      Hogar: ['Luz', 'Gas', 'Agua', 'Internet / TV', 'Alquiler / Expensas', 'Mantenimiento', 'Limpieza', 'Artículos hogar'],
+      Comida: ['Supermercado', 'Verdulería', 'Carnicería', 'Panadería', 'Almacén', 'Delivery / Salidas'],
+      'Vehículo': ['Combustible', 'Seguro auto', 'VTV / Patente', 'Service / Taller', 'Estacionamiento / Peaje', 'Transporte'],
+      Salud: ['Farmacia', 'Obra social', 'Consulta médica', 'Estudios médicos'],
+      Otros: ['Impuestos tarjeta', 'Intereses tarjeta', 'Impuestos', 'Educación', 'Ropa', 'Ocio', 'Regalos', 'Varios']
+    },
+    ingreso: {
+      Sueldo: ['Sueldo mensual', 'Aguinaldo', 'Bono'],
+      Honorarios: ['Honorarios', 'Cobro servicio / proyecto'],
+      Otros: ['Reintegro', 'Venta', 'Otro ingreso']
+    }
+  };
+
+  function normalizeMainCategory(rawCat, tipoMov) {
+    var c = String(rawCat || '').trim();
+    var low = c.toLowerCase();
+    var isIng = String(tipoMov || '') === 'Ingreso';
+    if (isIng) {
+      if (low === 'sueldo') return 'Sueldo';
+      if (low === 'honorarios') return 'Honorarios';
+      return 'Otros';
+    }
+    if (low === 'hogar' || low === 'servicios') return 'Hogar';
+    if (low === 'comida' || low === 'comida / súper' || low === 'supermercado') return 'Comida';
+    if (low === 'vehículo' || low === 'vehiculo' || low === 'auto') return 'Vehículo';
+    if (low === 'salud') return 'Salud';
+    return 'Otros';
+  }
+
+  function getMainCats(tipoMov) {
+    return String(tipoMov || '') === 'Ingreso' ? MAIN_CATS_INGRESO : MAIN_CATS_EGRESO;
+  }
+
+  function getCatIcon(catName, tipoMov) {
+    var list = getMainCats(tipoMov);
+    var found = list.find(function (c) { return c.nombre === catName; });
+    return found ? found.icono : '📦';
+  }
 
   function getGastos() {
     var st = getState ? getState() : null;
@@ -76,10 +123,49 @@
     return Boolean(c && String(c.tipo || '').toLowerCase() === 'tarjeta');
   }
 
-  function getCategorias() {
+  function getStoredConceptosRows() {
     var st = getState ? getState() : null;
-    var cats = (st && st.gastos && st.gastos.categorias) || [];
-    return cats.length ? cats : FALLBACK_CATS;
+    var rows = (st && st.gastos && st.gastos.categorias) || [];
+    return rows.filter(function (r) { return String(r.categoria_padre || '').trim() !== ''; });
+  }
+
+  function getConceptosForCategory(catName, tipoMov) {
+    var isIng = String(tipoMov || '') === 'Ingreso';
+    var flowKey = isIng ? 'ingreso' : 'egreso';
+    var normCat = normalizeMainCategory(catName, tipoMov);
+    var seen = {};
+    var out = [];
+
+    function pushName(name) {
+      var clean = String(name || '').trim();
+      var k = clean.toLowerCase();
+      if (!clean || seen[k]) return;
+      seen[k] = true;
+      out.push(clean);
+    }
+
+    var stored = getStoredConceptosRows().filter(function (r) {
+      var rt = String(r.tipo || 'egreso').toLowerCase();
+      var matchType = rt === 'ambos' || (isIng ? rt === 'ingreso' : rt === 'egreso');
+      return matchType && normalizeMainCategory(r.categoria_padre, tipoMov) === normCat;
+    });
+    stored.forEach(function (r) { pushName(r.nombre); });
+
+    if (!stored.length) {
+      ((FALLBACK_CONCEPTOS[flowKey] && FALLBACK_CONCEPTOS[flowKey][normCat]) || []).forEach(pushName);
+    }
+
+    // Incluir conceptos históricos usados en Gastos_Pagos bajo esta categoría
+    getGastos().forEach(function (g) {
+      var gt = String(g.tipo || 'Gasto');
+      if (gt === 'Transferencia' || gt === 'PagoTarjeta') return;
+      if ((gt === 'Ingreso') !== isIng) return;
+      if (normalizeMainCategory(g.categoria, gt) === normCat) {
+        pushName(g.concepto);
+      }
+    });
+
+    return out;
   }
 
   function getActiveUsers() {
@@ -90,6 +176,19 @@
   function getMyEmail() {
     var st = getState ? getState() : null;
     return (st && st.user && st.user.email) ? String(st.user.email).trim().toLowerCase() : '';
+  }
+
+  function getLastUsedCuentaKey() {
+    return 'hogar_last_cuenta_' + (getMyEmail() || 'default');
+  }
+
+  function getLastUsedCuentaId() {
+    try { return U.safeGet(getLastUsedCuentaKey()) || ''; } catch (e) { return ''; }
+  }
+
+  function setLastUsedCuentaId(id) {
+    if (!id || id === '__NEW__') return;
+    try { U.safeSet(getLastUsedCuentaKey(), String(id)); } catch (e) {}
   }
 
   function getUserLabel(email) {
@@ -193,13 +292,13 @@
       pendiente: { ARS: 0, USD: 0 },
       balance: { ARS: 0, USD: 0 },
       byCat: { ARS: {}, USD: {} },
+      byCatConcept: { ARS: {}, USD: {} },
       byUser: { ARS: {}, USD: {} },
       byAccount: { ARS: {}, USD: {} }
     };
 
     monthItems.forEach(function (g) {
       var tipo = String(g.tipo || 'Gasto');
-      // Regla anti-doble conteo: Transferencia y PagoTarjeta NO son ni ingreso ni egreso
       if (tipo === 'Transferencia' || tipo === 'PagoTarjeta') return;
       var cur = String(g.moneda || 'ARS').toUpperCase() === 'USD' ? 'USD' : 'ARS';
       var monto = Number(g.monto) || 0;
@@ -214,8 +313,12 @@
         res.pendiente[cur] = round2(res.pendiente[cur] + monto);
       }
 
-      var cat = g.categoria || 'Otros';
+      var cat = normalizeMainCategory(g.categoria, tipo);
       res.byCat[cur][cat] = round2((res.byCat[cur][cat] || 0) + monto);
+
+      var conc = String(g.concepto || 'Varios').trim() || 'Varios';
+      if (!res.byCatConcept[cur][cat]) res.byCatConcept[cur][cat] = {};
+      res.byCatConcept[cur][cat][conc] = round2((res.byCatConcept[cur][cat][conc] || 0) + monto);
 
       var uLabel = getUserLabel(g.pagado_por || g.creado_por);
       res.byUser[cur][uLabel] = round2((res.byUser[cur][uLabel] || 0) + monto);
@@ -259,7 +362,6 @@
       });
     });
 
-    // Vencimiento consolidado de cada tarjeta con saldo pendiente
     getTarjetas().forEach(function (card) {
       if (!card.dia_vencimiento) return;
       var pend = computeCardPending(card.id);
@@ -309,7 +411,7 @@
   }
 
   /* =========================================
-     HELPERS DE CHIP-PICKERS
+     HELPERS DE CONTROLES (CHIPS Y SELECTS)
      ========================================= */
   function setChipActive(containerId, value) {
     var box = U.byId(containerId);
@@ -340,69 +442,114 @@
     var hid = U.byId(hiddenInputId);
     if (!box || !hid) return;
     var list = opts.onlyCajas ? getCajas() : getCuentas();
+    var val = selectedId || '';
+    if (!val || !list.some(function (c) { return c.id === val; })) {
+      val = list[0] ? list[0].id : '';
+    }
+    hid.value = val;
+    box.innerHTML = list.map(function (c) {
+      var icon = ACCOUNT_ICONS[c.tipo] || '💼';
+      var extra = ' · ' + U.formatCurrency(computeAccountBalance(c), c.moneda || 'ARS');
+      return '<button type="button" class="chip-btn ' + (c.id === val ? 'active' : '') + '" data-val="' + U.escapeHtml(c.id) + '">' +
+        icon + ' ' + U.escapeHtml(c.nombre) + '<span style="opacity:0.78;font-size:0.72rem">' + U.escapeHtml(extra) + '</span></button>';
+    }).join('') || '<span class="text-muted">Sin cuentas creadas.</span>';
+  }
+
+  function renderAccountSelect(selectId, selectedId, opts) {
+    opts = opts || {};
+    var sel = U.byId(selectId);
+    if (!sel) return '';
+    var list = opts.onlyCajas ? getCajas() : getCuentas();
     if (opts.excludeId) {
       list = list.filter(function (c) { return c.id !== opts.excludeId; });
     }
+
     var val = selectedId || '';
     if (val && !list.some(function (c) { return c.id === val; })) {
-      val = list[0] ? list[0].id : '';
+      val = '';
     }
-    if (!val && list.length && !opts.allowEmpty) {
+    if (!val && list.length) {
       val = list[0].id;
     }
-    hid.value = val;
 
     var html = list.map(function (c) {
       var icon = ACCOUNT_ICONS[c.tipo] || '💼';
-      var extra = c.tipo === 'tarjeta' ? ' · multi' : (' · ' + (c.moneda || 'ARS'));
+      var suffix = c.tipo === 'tarjeta' ? ' (ARS/USD)' : (' (' + (c.moneda || 'ARS') + ')');
       if (opts.showBalance && c.tipo !== 'tarjeta') {
-        extra = ' · ' + U.formatCurrency(computeAccountBalance(c), c.moneda || 'ARS');
+        suffix = ' (' + U.formatCurrency(computeAccountBalance(c), c.moneda || 'ARS') + ')';
       }
-      return '<button type="button" class="chip-btn ' + (c.id === val ? 'active' : '') + '" data-val="' + U.escapeHtml(c.id) + '">' +
-        icon + ' ' + U.escapeHtml(c.nombre) + '<span style="opacity:0.78;font-size:0.72rem">' + U.escapeHtml(extra) + '</span></button>';
+      return '<option value="' + U.escapeHtml(c.id) + '">' + icon + ' ' + U.escapeHtml(c.nombre + suffix) + '</option>';
     }).join('');
 
-    if (opts.showAddBtn) {
-      html += '<button type="button" class="chip-btn chip-btn-add" data-gas-inline="new-cuenta">+ Nueva</button>';
+    if (opts.includeNew) {
+      html += '<option value="__NEW__">➕ Nueva cuenta / tarjeta...</option>';
     }
-    box.innerHTML = html || '<span class="text-muted">Sin cuentas creadas.</span>';
+    if (!list.length && !opts.includeNew) {
+      html = '<option value="">Sin cuentas disponibles</option>';
+    }
+
+    sel.innerHTML = html;
+    sel.value = val || (opts.includeNew ? '__NEW__' : '');
+    return val;
   }
 
-  function renderCategoryChips(selectedCat, tipoMov) {
+  function renderMainCategoryChips(selectedCat, tipoMov) {
     var box = U.byId('gasCategoriaChips');
     var hid = U.byId('gasCategoria');
     if (!box || !hid) return;
-    var isIng = tipoMov === 'Ingreso';
-    var cats = getCategorias().filter(function (c) {
-      var ct = String(c.tipo || 'egreso').toLowerCase();
-      if (ct === 'ambos') return true;
-      return isIng ? ct === 'ingreso' : ct === 'egreso';
-    });
-    if (!cats.length) cats = getCategorias();
-
-    var val = selectedCat || '';
-    if (!val || !cats.some(function (c) { return String(c.nombre).toLowerCase() === String(val).toLowerCase(); })) {
-      // Si se editó una categoría custom que existe en otra lista o histórica, mantenerla visible
-      if (selectedCat && getCategorias().some(function (c) { return c.nombre === selectedCat; })) {
-        val = selectedCat;
-      } else {
-        val = cats[0] ? cats[0].nombre : 'Otros';
-      }
-    }
-    hid.value = val;
-
-    var html = cats.map(function (c) {
-      return '<button type="button" class="chip-btn ' + (String(c.nombre).toLowerCase() === String(val).toLowerCase() ? 'active' : '') + '" data-val="' + U.escapeHtml(c.nombre) + '">' +
-        (c.icono ? U.escapeHtml(c.icono) + ' ' : '') + U.escapeHtml(c.nombre) + '</button>';
+    var list = getMainCats(tipoMov);
+    var norm = normalizeMainCategory(selectedCat, tipoMov);
+    hid.value = norm;
+    box.classList.toggle('cols-3', list.length === 3);
+    box.innerHTML = list.map(function (c) {
+      return '<button type="button" class="chip-btn ' + (c.nombre === norm ? 'active' : '') + '" data-val="' + U.escapeHtml(c.nombre) + '">' +
+        '<span class="cat-ic">' + U.escapeHtml(c.icono) + '</span><span>' + U.escapeHtml(c.nombre) + '</span></button>';
     }).join('');
-    html += '<button type="button" class="chip-btn chip-btn-add" data-gas-inline="new-cat">+ Nueva</button>';
-    box.innerHTML = html;
+  }
+
+  function renderConceptoSelect(catName, tipoMov, selectedConcepto) {
+    var sel = U.byId('gasConceptoSelect');
+    var customInp = U.byId('gasConceptoCustom');
+    if (!sel || !customInp) return;
+
+    var list = getConceptosForCategory(catName, tipoMov);
+    var html = list.map(function (name) {
+      return '<option value="' + U.escapeHtml(name) + '">' + U.escapeHtml(name) + '</option>';
+    }).join('');
+    html += '<option value="__NEW__">➕ Nuevo concepto / escribir otro...</option>';
+    sel.innerHTML = html;
+
+    var clean = String(selectedConcepto || '').trim();
+    if (clean) {
+      var match = list.find(function (x) { return x.toLowerCase() === clean.toLowerCase(); });
+      if (match) {
+        sel.value = match;
+        customInp.value = '';
+        customInp.classList.add('hidden');
+        customInp.required = false;
+      } else {
+        sel.value = '__NEW__';
+        customInp.value = clean;
+        customInp.classList.remove('hidden');
+        customInp.required = true;
+      }
+    } else if (list.length) {
+      sel.value = list[0];
+      customInp.value = '';
+      customInp.classList.add('hidden');
+      customInp.required = false;
+    } else {
+      sel.value = '__NEW__';
+      customInp.value = '';
+      customInp.classList.remove('hidden');
+      customInp.required = true;
+    }
   }
 
   /* =========================================
      RENDERIZADO PRINCIPAL (3 SUB-PESTAÑAS)
      ========================================= */
-  function renderBreakdownBars(containerId, mapByCurr, currencies) {
+  function renderBreakdownBars(containerId, mapByCurr, currencies, subMapByCurr) {
     var box = U.byId(containerId);
     if (!box) return;
     var htmlParts = [];
@@ -416,10 +563,21 @@
       }
       keys.forEach(function (k) {
         var pct = total > 0 ? Math.round((map[k] / total) * 100) : 0;
+        var subHtml = '';
+        if (subMapByCurr && subMapByCurr[cur] && subMapByCurr[cur][k]) {
+          var sub = subMapByCurr[cur][k];
+          var subKeys = Object.keys(sub).sort(function (a, b) { return sub[b] - sub[a]; }).slice(0, 4);
+          if (subKeys.length) {
+            subHtml = '<div class="cat-subconcepts">' + subKeys.map(function (sk) {
+              return U.escapeHtml(sk) + ': ' + U.formatCurrency(sub[sk], cur);
+            }).join(' · ') + '</div>';
+          }
+        }
         htmlParts.push(
           '<div class="breakdown-row">' +
             '<div class="breakdown-head"><span>' + U.escapeHtml(k) + '</span><span>' + U.formatCurrency(map[k], cur) + ' (' + pct + '%)</span></div>' +
             '<div class="breakdown-bar-bg"><div class="breakdown-bar-fill" style="width:' + pct + '%"></div></div>' +
+            subHtml +
           '</div>'
         );
       });
@@ -503,7 +661,7 @@
       } else if (isPagoTc) {
         metaParts.push((cta ? cta.nombre : '?') + ' → ' + (ctaDest ? ctaDest.nombre : 'Tarjeta'));
       } else {
-        metaParts.push(g.categoria || 'Otros');
+        metaParts.push(normalizeMainCategory(g.categoria, tipo));
         if (cta) metaParts.push((ACCOUNT_ICONS[cta.tipo] || '') + ' ' + cta.nombre);
       }
       if (fechaStr) metaParts.push(fechaStr);
@@ -667,17 +825,25 @@
       );
     }).join('');
 
-    renderBreakdownBars('gastosBreakdownBox', analysis.byCat, currencies);
+    renderBreakdownBars('gastosBreakdownBox', analysis.byCat, currencies, analysis.byCatConcept);
     renderBreakdownBars('gastosByUserBox', analysis.byUser, currencies);
     renderBreakdownBars('gastosByAccountBox', analysis.byAccount, currencies);
 
-    var cats = getCategorias();
-    U.byId('gastosCategoriasManageBox').innerHTML = '<div class="cat-manage-list">' +
-      cats.map(function (c) {
-        return '<span class="cat-manage-chip">' + (c.icono ? U.escapeHtml(c.icono) + ' ' : '') + U.escapeHtml(c.nombre) +
-          '<button type="button" data-gasto-action="delete-cat" data-id="' + U.escapeHtml(c.id) + '" title="Quitar categoría">&times;</button></span>';
-      }).join('') +
-      '</div>';
+    var conceptos = getStoredConceptosRows().sort(function (a, b) {
+      var pc = String(a.categoria_padre || '').localeCompare(String(b.categoria_padre || ''));
+      if (pc !== 0) return pc;
+      return String(a.nombre || '').localeCompare(String(b.nombre || ''));
+    });
+    U.byId('gastosCategoriasManageBox').innerHTML = conceptos.length
+      ? '<div class="cat-manage-list">' +
+          conceptos.map(function (c) {
+            var ic = getCatIcon(c.categoria_padre, c.tipo === 'ingreso' ? 'Ingreso' : 'Gasto');
+            return '<span class="cat-manage-chip">' + ic + ' ' + U.escapeHtml(c.nombre) +
+              ' <span class="cat-manage-parent">(' + U.escapeHtml(c.categoria_padre) + ')</span>' +
+              '<button type="button" data-gasto-action="delete-cat" data-id="' + U.escapeHtml(c.id) + '" title="Quitar concepto">&times;</button></span>';
+          }).join('') +
+        '</div>'
+      : '<div class="text-muted">Los conceptos que escribas al cargar movimientos se guardarán aquí automáticamente.</div>';
   }
 
   function render() {
@@ -699,15 +865,38 @@
   }
 
   /* =========================================
-     MODAL: MOVIMIENTO (GASTO / VENC / ING / TRANSF)
+     MODAL: MOVIMIENTO (v2.16 COMPACTO)
      ========================================= */
+  function updateMonedaIndicator() {
+    var cta = getCuentaById(U.byId('gasCuentaId').value);
+    var onCard = Boolean(cta && String(cta.tipo || '').toLowerCase() === 'tarjeta');
+    var badge = U.byId('gasMonedaBadge');
+    var swap = U.byId('btnGasMonedaSwap');
+    if (cta && !onCard) {
+      var cur = String(cta.moneda || 'ARS').toUpperCase();
+      U.byId('gasMoneda').value = cur;
+      badge.textContent = cur;
+      badge.classList.remove('hidden');
+      swap.classList.add('hidden');
+    } else {
+      var mCur = String(U.byId('gasMoneda').value || 'ARS').toUpperCase();
+      U.byId('gasMoneda').value = mCur;
+      swap.textContent = mCur + ' ⇄';
+      badge.classList.add('hidden');
+      swap.classList.remove('hidden');
+    }
+  }
+
   function updateCuotasPreview() {
     var tipo = U.byId('gasTipo').value;
     var ctaId = U.byId('gasCuentaId').value;
     var isNew = !U.byId('gasId').value;
     var showCuotas = isNew && tipo === 'Gasto' && isTarjetaCuenta(ctaId);
     U.byId('gasCuotasWrap').classList.toggle('hidden', !showCuotas);
-    if (!showCuotas) return;
+    if (!showCuotas) {
+      U.byId('gasMontoLabel').textContent = 'Monto *';
+      return;
+    }
 
     var rawCuotas = U.byId('gasCuotas').value;
     var n = rawCuotas === 'custom' ? Math.max(2, Number(U.byId('gasCuotasCustom').value) || 2) : Math.max(1, Number(rawCuotas) || 1);
@@ -770,7 +959,7 @@
     U.byId('gasFxHint').textContent = 'Convertir de ' + srcCur + ' a ' + dstCur + ' usando tipo de cambio 1 USD = ARS.';
   }
 
-  function syncGastoModalUI() {
+  function syncGastoModalUI(preserveConcepto) {
     var tipo = U.byId('gasTipo').value || 'Gasto';
     var isTransf = tipo === 'Transferencia';
     var isIngreso = tipo === 'Ingreso';
@@ -784,24 +973,27 @@
     U.byId('gasRecurrenteWrap').classList.toggle('hidden', isTransf || onCard);
     U.byId('gasEstadoWrap').classList.toggle('hidden', isTransf);
     U.byId('gasPagadoPorLabel').textContent = isIngreso ? 'Quién recibió / cargó' : (isTransf ? 'Quién realizó la transferencia' : 'Quién realizó el pago');
-    U.byId('gasFechaLabel').textContent = tipo === 'Vencimiento' ? 'Fecha vencimiento' : 'Fecha';
-    U.byId('gasConcepto').required = !isTransf;
-    U.byId('gasConceptoLabel').textContent = isTransf ? 'Concepto (opcional)' : 'Concepto *';
-    U.byId('gasConcepto').placeholder = isTransf ? 'Auto: Transferencia Origen → Destino' : 'Ej: Luz, Supermercado, Seguro auto';
+    U.byId('gasFechaLabel').textContent = tipo === 'Vencimiento' ? 'Vencimiento' : 'Fecha';
 
     if (isTransf) {
-      renderAccountChips('gasCuentaDestinoChips', 'gasCuentaDestinoId', U.byId('gasCuentaDestinoId').value, {
-        onlyCajas: true, excludeId: U.byId('gasCuentaId').value, showBalance: true
+      var prevDest = U.byId('gasCuentaDestinoId').value;
+      lastValidDestCuentaId = renderAccountSelect('gasCuentaDestinoId', prevDest, {
+        onlyCajas: true, excludeId: U.byId('gasCuentaId').value, includeNew: true
       });
+      U.byId('gasConceptoSelect').classList.add('hidden');
+      U.byId('gasConceptoCustom').classList.remove('hidden');
+      U.byId('gasConceptoCustom').required = false;
+      U.byId('gasConceptoLabel').textContent = 'Concepto (opcional)';
+      U.byId('gasConceptoCustom').placeholder = 'Auto: Transferencia Origen → Destino';
+    } else {
+      U.byId('gasConceptoSelect').classList.remove('hidden');
+      U.byId('gasConceptoLabel').textContent = 'Concepto *';
+      U.byId('gasConceptoCustom').placeholder = 'Escribí el nuevo concepto...';
+      renderMainCategoryChips(U.byId('gasCategoria').value, tipo);
+      renderConceptoSelect(U.byId('gasCategoria').value, tipo, preserveConcepto);
     }
 
-    // Moneda: fija por cuenta si es caja; selector táctil si es tarjeta o sin cuenta
-    var showMoneda = !cta || onCard;
-    if (cta && !onCard) {
-      U.byId('gasMoneda').value = cta.moneda || 'ARS';
-    }
-    U.byId('gasMonedaWrap').classList.toggle('hidden', !showMoneda);
-    setChipActive('gasMonedaChips', U.byId('gasMoneda').value || 'ARS');
+    updateMonedaIndicator();
 
     // Estado: en tarjeta siempre pendiente hasta pagar el resumen
     var estChips = U.byId('gasEstadoChips');
@@ -821,9 +1013,6 @@
       setChipActive('gasEstadoChips', U.byId('gasEstado').value || 'pagado');
     }
 
-    if (!isTransf) {
-      renderCategoryChips(U.byId('gasCategoria').value, tipo);
-    }
     updateCuotasPreview();
     updateTransferFx('monto');
   }
@@ -833,14 +1022,13 @@
     pendingGastoFile = null;
     U.byId('gastoForm').reset();
     U.byId('gasFileHint').textContent = 'Opcional: factura o comprobante (foto o PDF).';
-    U.byId('gasNewCatBar').classList.add('hidden');
-    U.byId('gasNewCatInput').value = '';
     U.byId('gasCuotas').value = '1';
     U.byId('gasCuotasModo').value = 'total';
     setChipActive('gasCuotasChips', '1');
     setChipActive('gasCuotasModoChips', 'total');
     U.byId('gasTipoCambio').value = '';
     U.byId('gasMontoDestino').value = '';
+    U.byId('gasConceptoCustom').value = '';
     fxLastEdited = 'tc';
 
     if (id) {
@@ -849,8 +1037,7 @@
       U.byId('gastoModalTitle').textContent = 'Editar Movimiento';
       U.byId('gasId').value = g.id;
       U.byId('gasTipo').value = g.tipo || 'Gasto';
-      U.byId('gasConcepto').value = g.concepto || '';
-      U.byId('gasCategoria').value = g.categoria || 'Hogar';
+      U.byId('gasCategoria').value = normalizeMainCategory(g.categoria, g.tipo);
       U.byId('gasMonto').value = g.monto;
       U.byId('gasMoneda').value = g.moneda || 'ARS';
       U.byId('gasFechaVenc').value = g.fecha_vencimiento || g.fecha_pago || U.getTodayISO();
@@ -859,11 +1046,17 @@
       U.byId('gasNotas').value = g.notas || '';
       U.byId('gasTipoCambio').value = g.tipo_cambio > 0 ? g.tipo_cambio : '';
       U.byId('gasMontoDestino').value = g.monto_destino > 0 ? g.monto_destino : '';
-      renderAccountChips('gasCuentaChips', 'gasCuentaId', g.cuenta_id, {
-        onlyCajas: g.tipo === 'Transferencia', showAddBtn: true, allowEmpty: true
+      if (g.tipo === 'Transferencia') {
+        U.byId('gasConceptoCustom').value = g.concepto || '';
+      }
+      lastValidOriginCuentaId = renderAccountSelect('gasCuentaId', g.cuenta_id, {
+        onlyCajas: g.tipo === 'Transferencia', includeNew: true
       });
-      U.byId('gasCuentaDestinoId').value = g.cuenta_destino_id || '';
+      lastValidDestCuentaId = renderAccountSelect('gasCuentaDestinoId', g.cuenta_destino_id || '', {
+        onlyCajas: true, excludeId: lastValidOriginCuentaId, includeNew: true
+      });
       renderUserChips('gasPagadoPorChips', 'gasPagadoPor', g.pagado_por || getMyEmail());
+      syncGastoModalUI(g.tipo === 'Transferencia' ? '' : g.concepto);
     } else {
       U.byId('gastoModalTitle').textContent = 'Nuevo Movimiento';
       U.byId('gasId').value = '';
@@ -873,14 +1066,16 @@
       U.byId('gasEstado').value = initTipo === 'Vencimiento' ? 'pendiente' : 'pagado';
       U.byId('gasMoneda').value = 'ARS';
       U.byId('gasCategoria').value = initTipo === 'Ingreso' ? 'Sueldo' : 'Hogar';
-      var defaultCta = preset.cuenta_id || (getCajas()[0] ? getCajas()[0].id : (getCuentas()[0] ? getCuentas()[0].id : ''));
-      renderAccountChips('gasCuentaChips', 'gasCuentaId', defaultCta, {
-        onlyCajas: initTipo === 'Transferencia', showAddBtn: true, allowEmpty: false
+      var preferred = preset.cuenta_id || getLastUsedCuentaId() || '';
+      lastValidOriginCuentaId = renderAccountSelect('gasCuentaId', preferred, {
+        onlyCajas: initTipo === 'Transferencia', includeNew: true
       });
-      U.byId('gasCuentaDestinoId').value = preset.cuenta_destino_id || '';
+      lastValidDestCuentaId = renderAccountSelect('gasCuentaDestinoId', preset.cuenta_destino_id || '', {
+        onlyCajas: true, excludeId: lastValidOriginCuentaId, includeNew: true
+      });
       renderUserChips('gasPagadoPorChips', 'gasPagadoPor', getMyEmail());
+      syncGastoModalUI('');
     }
-    syncGastoModalUI();
     UI.openModal('gastoModal');
   }
 
@@ -1004,7 +1199,7 @@
           '<input type="checkbox" value="' + U.escapeHtml(it.id) + '" data-monto="' + (Number(it.monto) || 0) + '" data-moneda="' + U.escapeHtml(it.moneda || 'ARS') + '" data-month="' + U.escapeHtml(m) + '" ' + (checked ? 'checked' : '') + ' />' +
           '<div class="pt-item-main">' +
             '<div style="font-weight:700">' + U.escapeHtml(it.concepto + cuotaTxt) + '</div>' +
-            '<div class="text-muted" style="font-size:0.72rem">' + U.escapeHtml(U.formatDateEs(getGastoDate(it)) + ' · ' + (it.categoria || 'Otros')) + '</div>' +
+            '<div class="text-muted" style="font-size:0.72rem">' + U.escapeHtml(U.formatDateEs(getGastoDate(it)) + ' · ' + normalizeMainCategory(it.categoria, it.tipo)) + '</div>' +
           '</div>' +
           '<div class="pt-item-amt">' + U.formatCurrency(it.monto, it.moneda || 'ARS') + '</div>' +
         '</label>'
@@ -1012,45 +1207,33 @@
     }).join('');
     U.byId('ptItemsList').innerHTML = listHtml;
 
-    renderAccountChips('ptCuentaPagoChips', 'ptCuentaPagoId', cajas[0].id, { onlyCajas: true, showBalance: true });
+    renderAccountChips('ptCuentaPagoChips', 'ptCuentaPagoId', getLastUsedCuentaId() || cajas[0].id, { onlyCajas: true });
     renderUserChips('ptPagadoPorChips', 'ptPagadoPor', getMyEmail());
     recalcPagarTarjetaTotals();
     UI.openModal('pagarTarjetaModal');
   }
 
-  /* =========================================
-     CREACIÓN RÁPIDA DE CATEGORÍAS
-     ========================================= */
-  function saveNewCategoria(inputEl, barEl, selectInGastoModal) {
-    var nombre = String(inputEl.value || '').trim();
-    if (!nombre) { UI.showToast('Escribí un nombre de categoría.'); return; }
-    var tipo = selectInGastoModal && U.byId('gasTipo').value === 'Ingreso' ? 'ingreso' : 'egreso';
-    var exists = getCategorias().find(function (c) { return String(c.nombre || '').toLowerCase() === nombre.toLowerCase(); });
-    if (exists) {
-      if (selectInGastoModal) {
-        U.byId('gasCategoria').value = exists.nombre;
-        renderCategoryChips(exists.nombre, U.byId('gasTipo').value);
-      }
-      inputEl.value = '';
-      barEl.classList.add('hidden');
-      UI.showToast('Categoría ya existente seleccionada.');
-      return;
+  function ensureConceptoPersisted(concepto, catName, tipoMov) {
+    var clean = String(concepto || '').trim();
+    if (!clean) return;
+    var isIng = String(tipoMov || '') === 'Ingreso';
+    var flowType = isIng ? 'ingreso' : 'egreso';
+    var normCat = normalizeMainCategory(catName, tipoMov);
+    var exists = getStoredConceptosRows().some(function (r) {
+      return String(r.nombre || '').trim().toLowerCase() === clean.toLowerCase() &&
+        normalizeMainCategory(r.categoria_padre, tipoMov) === normCat &&
+        String(r.tipo || 'egreso').toLowerCase() === flowType;
+    });
+    if (!exists) {
+      SYNC.mutate('gastos_saveCategoria', {
+        id: U.uid('gcon'),
+        nombre: clean,
+        tipo: flowType,
+        categoria_padre: normCat,
+        icono: '',
+        orden: 20
+      });
     }
-    var payload = {
-      id: U.uid('gcat'),
-      nombre: nombre,
-      tipo: tipo,
-      icono: tipo === 'ingreso' ? '💰' : '🏷️',
-      orden: 15
-    };
-    SYNC.mutate('gastos_saveCategoria', payload);
-    inputEl.value = '';
-    barEl.classList.add('hidden');
-    if (selectInGastoModal) {
-      U.byId('gasCategoria').value = nombre;
-      renderCategoryChips(nombre, U.byId('gasTipo').value);
-    }
-    UI.showToast('Categoría "' + nombre + '" agregada');
   }
 
   /* =========================================
@@ -1067,7 +1250,6 @@
   }
 
   function bindEvents() {
-    // Sub-pestañas
     document.querySelectorAll('[data-gastos-tab]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         activeSubTab = btn.dataset.gastosTab;
@@ -1090,53 +1272,92 @@
     U.byId('gastosFilter').addEventListener('change', function (e) { activeFilter = e.target.value; render(); });
     U.byId('gastosAccountFilter').addEventListener('change', function (e) { activeAccountFilter = e.target.value; render(); });
     U.byId('btnGastosAdd').addEventListener('click', function () { openGastoModal(); });
-    U.byId('btnAddCuenta').addEventListener('click', function () { returnToGastoModalAfterCuenta = false; openCuentaModal(null, 'efectivo'); });
-    U.byId('btnAddTarjeta').addEventListener('click', function () { returnToGastoModalAfterCuenta = false; openCuentaModal(null, 'tarjeta'); });
+    U.byId('btnAddCuenta').addEventListener('click', function () { returnTargetAfterCuenta = ''; openCuentaModal(null, 'efectivo'); });
+    U.byId('btnAddTarjeta').addEventListener('click', function () { returnTargetAfterCuenta = ''; openCuentaModal(null, 'tarjeta'); });
 
-    // Chips en modal Movimiento
+    // Chips Tipo (4 en 1 línea)
     bindChipGroup('gasTipoChips', 'gasTipo', function (newTipo) {
-      var ctaId = U.byId('gasCuentaId').value;
-      renderAccountChips('gasCuentaChips', 'gasCuentaId', ctaId, {
-        onlyCajas: newTipo === 'Transferencia', showAddBtn: true, allowEmpty: false
+      var keepCta = lastValidOriginCuentaId || U.byId('gasCuentaId').value;
+      lastValidOriginCuentaId = renderAccountSelect('gasCuentaId', keepCta, {
+        onlyCajas: newTipo === 'Transferencia', includeNew: true
       });
       if (!U.byId('gasId').value) {
         U.byId('gasEstado').value = newTipo === 'Vencimiento' ? 'pendiente' : 'pagado';
       }
-      syncGastoModalUI();
+      if (newTipo !== 'Transferencia') {
+        U.byId('gasCategoria').value = newTipo === 'Ingreso' ? 'Sueldo' : 'Hogar';
+      }
+      syncGastoModalUI('');
     });
-    bindChipGroup('gasCuentaChips', 'gasCuentaId', function () { syncGastoModalUI(); });
-    bindChipGroup('gasCuentaDestinoChips', 'gasCuentaDestinoId', function () { updateTransferFx('monto'); });
-    bindChipGroup('gasMonedaChips', 'gasMoneda', function () { updateCuotasPreview(); });
-    bindChipGroup('gasCuotasChips', 'gasCuotas', function () { updateCuotasPreview(); });
-    bindChipGroup('gasCuotasModoChips', 'gasCuotasModo', function () { updateCuotasPreview(); });
-    bindChipGroup('gasCategoriaChips', 'gasCategoria');
+
+    // Selects de Cuenta (con opción __NEW__ integrada)
+    U.byId('gasCuentaId').addEventListener('change', function (e) {
+      if (e.target.value === '__NEW__') {
+        e.target.value = lastValidOriginCuentaId;
+        returnTargetAfterCuenta = 'origin';
+        openCuentaModal(null, 'efectivo');
+        return;
+      }
+      lastValidOriginCuentaId = e.target.value;
+      syncGastoModalUI(U.byId('gasConceptoSelect').value === '__NEW__' ? U.byId('gasConceptoCustom').value : U.byId('gasConceptoSelect').value);
+    });
+    U.byId('gasCuentaDestinoId').addEventListener('change', function (e) {
+      if (e.target.value === '__NEW__') {
+        e.target.value = lastValidDestCuentaId;
+        returnTargetAfterCuenta = 'dest';
+        openCuentaModal(null, 'efectivo');
+        return;
+      }
+      lastValidDestCuentaId = e.target.value;
+      updateTransferFx('monto');
+    });
+
+    // Botón swap moneda para tarjeta multimoneda
+    U.byId('btnGasMonedaSwap').addEventListener('click', function () {
+      var cur = String(U.byId('gasMoneda').value || 'ARS').toUpperCase();
+      U.byId('gasMoneda').value = cur === 'USD' ? 'ARS' : 'USD';
+      updateMonedaIndicator();
+      updateCuotasPreview();
+    });
+
+    bindChipGroup('gasCuotasChips', 'gasCuotas', updateCuotasPreview);
+    bindChipGroup('gasCuotasModoChips', 'gasCuotasModo', updateCuotasPreview);
+    bindChipGroup('gasCategoriaChips', 'gasCategoria', function (newCat) {
+      renderConceptoSelect(newCat, U.byId('gasTipo').value, '');
+    });
     bindChipGroup('gasPagadoPorChips', 'gasPagadoPor');
     bindChipGroup('gasEstadoChips', 'gasEstado');
 
-    // Botones "+ Nueva" inline dentro de gasCuentaChips y gasCategoriaChips
-    U.byId('gasCuentaChips').addEventListener('click', function (e) {
-      if (e.target.closest('[data-gas-inline="new-cuenta"]')) {
-        returnToGastoModalAfterCuenta = true;
-        openCuentaModal(null, 'efectivo');
+    // Select de Concepto con opción __NEW__
+    U.byId('gasConceptoSelect').addEventListener('change', function (e) {
+      var custom = U.byId('gasConceptoCustom');
+      if (e.target.value === '__NEW__') {
+        custom.classList.remove('hidden');
+        custom.required = true;
+        custom.focus();
+      } else {
+        custom.value = '';
+        custom.classList.add('hidden');
+        custom.required = false;
       }
     });
-    U.byId('gasCategoriaChips').addEventListener('click', function (e) {
-      if (e.target.closest('[data-gas-inline="new-cat"]')) {
-        var bar = U.byId('gasNewCatBar');
-        bar.classList.toggle('hidden');
-        if (!bar.classList.contains('hidden')) U.byId('gasNewCatInput').focus();
-      }
-    });
-    U.byId('btnGasNewCatSave').addEventListener('click', function () {
-      saveNewCategoria(U.byId('gasNewCatInput'), U.byId('gasNewCatBar'), true);
-    });
+
+    // Gestión de conceptos en Resumen
     U.byId('btnResumenAddCatToggle').addEventListener('click', function () {
       var bar = U.byId('resumenNewCatBar');
       bar.classList.toggle('hidden');
       if (!bar.classList.contains('hidden')) U.byId('resumenNewCatInput').focus();
     });
     U.byId('btnResumenNewCatSave').addEventListener('click', function () {
-      saveNewCategoria(U.byId('resumenNewCatInput'), U.byId('resumenNewCatBar'), false);
+      var inputEl = U.byId('resumenNewCatInput');
+      var nombre = String(inputEl.value || '').trim();
+      var padre = U.byId('resumenNewCatParent').value || 'Otros';
+      if (!nombre) { UI.showToast('Escribí un nombre de concepto.'); return; }
+      var isIng = padre === 'Sueldo' || padre === 'Honorarios';
+      ensureConceptoPersisted(nombre, padre, isIng ? 'Ingreso' : 'Gasto');
+      inputEl.value = '';
+      U.byId('resumenNewCatBar').classList.add('hidden');
+      UI.showToast('Concepto "' + nombre + '" guardado en ' + padre);
     });
 
     U.byId('gasMonto').addEventListener('input', function () {
@@ -1163,6 +1384,10 @@
       var isNew = !idVal;
       var tipo = U.byId('gasTipo').value || 'Gasto';
       var cuentaId = U.byId('gasCuentaId').value;
+      if (!cuentaId || cuentaId === '__NEW__') {
+        UI.showToast('Seleccioná o creá una cuenta.');
+        return;
+      }
       var cta = getCuentaById(cuentaId);
       var onCard = Boolean(cta && String(cta.tipo || '').toLowerCase() === 'tarjeta');
       var montoInput = Number(U.byId('gasMonto').value) || 0;
@@ -1173,10 +1398,12 @@
       var moneda = cta && !onCard ? (cta.moneda || 'ARS') : (U.byId('gasMoneda').value || 'ARS');
       var notas = U.byId('gasNotas').value.trim();
 
+      setLastUsedCuentaId(cuentaId);
+
       if (tipo === 'Transferencia') {
         var destId = U.byId('gasCuentaDestinoId').value;
         var dstCta = getCuentaById(destId);
-        if (!cuentaId || !destId || cuentaId === destId) {
+        if (!destId || destId === '__NEW__' || cuentaId === destId) {
           UI.showToast('Elegí una cuenta origen y una cuenta destino distintas.');
           return;
         }
@@ -1187,7 +1414,7 @@
           UI.showToast('Ingresá el tipo de cambio o el monto destino.');
           return;
         }
-        var autoConcepto = U.byId('gasConcepto').value.trim() || ('Transferencia ' + (cta ? cta.nombre : '') + ' → ' + (dstCta ? dstCta.nombre : ''));
+        var autoConcepto = U.byId('gasConceptoCustom').value.trim() || ('Transferencia ' + (cta ? cta.nombre : '') + ' → ' + (dstCta ? dstCta.nombre : ''));
         var tPayload = {
           id: isNew ? U.uid('gas') : idVal,
           _isNew: isNew,
@@ -1215,9 +1442,13 @@
         return;
       }
 
-      var concepto = U.byId('gasConcepto').value.trim();
-      if (!concepto) { UI.showToast('El concepto es obligatorio.'); return; }
-      var categoria = U.byId('gasCategoria').value || 'Otros';
+      var categoria = normalizeMainCategory(U.byId('gasCategoria').value, tipo);
+      var selConc = U.byId('gasConceptoSelect').value;
+      var concepto = selConc === '__NEW__' ? U.byId('gasConceptoCustom').value.trim() : String(selConc || '').trim();
+      if (!concepto) { UI.showToast('Elegí o escribí un concepto.'); return; }
+
+      // Guardar automáticamente nuevos conceptos bajo la categoría seleccionada
+      ensureConceptoPersisted(concepto, categoria, tipo);
 
       // Compra en cuotas con tarjeta (solo al crear nuevo)
       var rawCuotas = U.byId('gasCuotas').value;
@@ -1327,12 +1558,18 @@
       SYNC.mutate('gastos_saveCuenta', payload);
       UI.closeModal('cuentaModal');
       UI.showToast(isNew ? (isCard ? 'Tarjeta creada' : 'Cuenta creada') : 'Actualizado');
-      if (returnToGastoModalAfterCuenta) {
-        returnToGastoModalAfterCuenta = false;
-        renderAccountChips('gasCuentaChips', 'gasCuentaId', payload.id, {
-          onlyCajas: U.byId('gasTipo').value === 'Transferencia', showAddBtn: true, allowEmpty: false
+      if (returnTargetAfterCuenta === 'origin') {
+        returnTargetAfterCuenta = '';
+        lastValidOriginCuentaId = renderAccountSelect('gasCuentaId', payload.id, {
+          onlyCajas: U.byId('gasTipo').value === 'Transferencia', includeNew: true
         });
-        syncGastoModalUI();
+        syncGastoModalUI(U.byId('gasConceptoSelect').value === '__NEW__' ? U.byId('gasConceptoCustom').value : U.byId('gasConceptoSelect').value);
+      } else if (returnTargetAfterCuenta === 'dest') {
+        returnTargetAfterCuenta = '';
+        lastValidDestCuentaId = renderAccountSelect('gasCuentaDestinoId', payload.id, {
+          onlyCajas: true, excludeId: U.byId('gasCuentaId').value, includeNew: true
+        });
+        updateTransferFx('monto');
       }
     });
 
@@ -1383,10 +1620,12 @@
         UI.showToast('El total a debitar debe ser mayor a 0.');
         return;
       }
+      var ctaPago = U.byId('ptCuentaPagoId').value;
+      setLastUsedCuentaId(ctaPago);
       var payload = {
         id: U.uid('pgtc'),
         tarjeta_id: U.byId('ptTarjetaId').value,
-        cuenta_pago_id: U.byId('ptCuentaPagoId').value,
+        cuenta_pago_id: ctaPago,
         item_ids: itemIds,
         monto_total: calc.total,
         moneda: calc.payCur,
@@ -1426,7 +1665,7 @@
         if (!g) return;
         SYNC.mutate('gastos_save', {
           id: U.uid('gas'), _isNew: true,
-          tipo: 'Vencimiento', concepto: g.concepto, categoria: g.categoria,
+          tipo: 'Vencimiento', concepto: g.concepto, categoria: normalizeMainCategory(g.categoria, g.tipo),
           monto: g.monto, moneda: g.moneda, fecha_vencimiento: addMonthsClamp(g.fecha_vencimiento || U.getTodayISO(), 1),
           estado: 'pendiente', recurrente: true, notas: g.notas,
           cuenta_id: g.cuenta_id || '', pagado_por: g.pagado_por || getMyEmail()
@@ -1447,7 +1686,7 @@
         } else if (gDel.grupo_cuotas_id && gDel.cuotas_total > 1) {
           UI.openConfirm(
             'Eliminar compra en cuotas',
-            '<p>Este movimiento pertenece a un plan de <strong>' + gDel.cuotas_total + ' cuotas</strong>.</p><p class="text-muted">¿Querés eliminar solo esta cuota o también las cuotas pendientes del mismo plan?</p>',
+            '<p>Este movimiento pertenece a un plan de <strong>' + gDel.cuotas_total + ' cuotas</strong>.</p><p class="text-muted">Se eliminará esta cuota del plan.</p>',
             'Eliminar solo esta',
             function () {
               SYNC.mutate('gastos_delete', { id: id });
@@ -1461,7 +1700,7 @@
           });
         }
       } else if (act === 'edit-cta') {
-        returnToGastoModalAfterCuenta = false;
+        returnTargetAfterCuenta = '';
         openCuentaModal(id);
       } else if (act === 'delete-cta') {
         UI.openConfirm('Eliminar cuenta / tarjeta', '<p>¿Eliminar esta cuenta de la lista? Los movimientos históricos se conservan.</p>', 'Eliminar', function () {
@@ -1479,9 +1718,9 @@
         activeSubTab = 'movimientos';
         render();
       } else if (act === 'delete-cat') {
-        UI.openConfirm('Quitar categoría', '<p>¿Quitar esta categoría de los botones? Los gastos ya guardados con ella no se borran.</p>', 'Quitar', function () {
+        UI.openConfirm('Quitar concepto', '<p>¿Quitar este concepto del desplegable? Los movimientos ya guardados no se borran.</p>', 'Quitar', function () {
           SYNC.mutate('gastos_deleteCategoria', { id: id });
-          UI.showToast('Categoría quitada');
+          UI.showToast('Concepto quitado');
         });
       }
     });
@@ -1503,6 +1742,8 @@
     getRecentMovements: getRecentMovements,
     computeAccountBalance: computeAccountBalance,
     computeCardPending: computeCardPending,
-    computeMonthAnalysis: computeMonthAnalysis
+    computeMonthAnalysis: computeMonthAnalysis,
+    normalizeMainCategory: normalizeMainCategory,
+    getConceptosForCategory: getConceptosForCategory
   };
 })();

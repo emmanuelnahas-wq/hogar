@@ -11,7 +11,7 @@
   <link rel="manifest" href="./manifest.json?v=2.14" />
   <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-  <link rel="stylesheet" href="./css/styles.css?v=2.15" />
+  <link rel="stylesheet" href="./css/styles.css?v=2.16" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
@@ -48,7 +48,7 @@
             <div class="brand-icon"><img src="./icons/icon-192.png" alt="HOGAR" /></div>
           </button>
           <div class="brand-meta">
-            <button type="button" class="brand-title-btn" id="btnOpenSettingsTitle" title="Configuración de HOGAR">HOGAR <span class="brand-version" id="brandVersion">v2.15</span> <span class="brand-caret">▾</span></button>
+            <button type="button" class="brand-title-btn" id="btnOpenSettingsTitle" title="Configuración de HOGAR">HOGAR <span class="brand-version" id="brandVersion">v2.16</span> <span class="brand-caret">▾</span></button>
             <span class="header-sync-mini" id="headerSyncText" title="Toca para sincronizar">● Al día</span>
           </div>
         </div>
@@ -558,11 +558,20 @@
             </div>
             <div class="card">
               <div class="card-header" style="margin-bottom:0.5rem">
-                <div class="card-title">Categorías</div>
-                <button type="button" class="btn btn-sm btn-outline" id="btnResumenAddCatToggle">+ Categoría</button>
+                <div class="card-title">Conceptos guardados</div>
+                <button type="button" class="btn btn-sm btn-outline" id="btnResumenAddCatToggle">+ Concepto</button>
               </div>
-              <div class="cat-inline-add hidden" id="resumenNewCatBar" style="margin-bottom:0.6rem">
-                <input type="text" id="resumenNewCatInput" class="form-control" placeholder="Ej: Mascotas, Suscripciones" />
+              <div class="cat-resumen-add hidden" id="resumenNewCatBar" style="margin-bottom:0.6rem">
+                <select id="resumenNewCatParent" class="form-control" style="max-width:125px">
+                  <option value="Hogar">🏠 Hogar</option>
+                  <option value="Comida">🛒 Comida</option>
+                  <option value="Vehículo">🚗 Vehículo</option>
+                  <option value="Salud">❤️ Salud</option>
+                  <option value="Otros">📦 Otros</option>
+                  <option value="Sueldo">💼 Sueldo (Ing.)</option>
+                  <option value="Honorarios">🧾 Honorarios (Ing.)</option>
+                </select>
+                <input type="text" id="resumenNewCatInput" class="form-control" placeholder="Ej: Mascotas, Netflix" />
                 <button type="button" class="btn btn-sm btn-primary" id="btnResumenNewCatSave">Agregar</button>
               </div>
               <div id="gastosCategoriasManageBox"></div>
@@ -930,15 +939,13 @@
     </div>
   </div>
 
-  <!-- MODAL: GASTO / PAGO / TRANSFERENCIA (v2.15) -->
+  <!-- MODAL: GASTO / PAGO / TRANSFERENCIA (v2.16) -->
   <div class="modal-backdrop" id="gastoModal" role="dialog" aria-modal="true">
     <div class="modal-box">
       <div class="modal-header"><h3 class="modal-title" id="gastoModalTitle">Nuevo Movimiento</h3><button type="button" class="icon-btn" data-close-modal="gastoModal">&times;</button></div>
       <form id="gastoForm">
         <input type="hidden" id="gasId" />
         <input type="hidden" id="gasTipo" value="Gasto" />
-        <input type="hidden" id="gasCuentaId" />
-        <input type="hidden" id="gasCuentaDestinoId" />
         <input type="hidden" id="gasMoneda" value="ARS" />
         <input type="hidden" id="gasCategoria" value="Hogar" />
         <input type="hidden" id="gasPagadoPor" />
@@ -949,35 +956,27 @@
         <div class="form-grid">
           <div class="form-group full">
             <label>Tipo</label>
-            <div class="chip-picker" id="gasTipoChips">
-              <button type="button" class="chip-btn active" data-val="Gasto">💸 Gasto</button>
-              <button type="button" class="chip-btn" data-val="Vencimiento">🗓️ Vencimiento</button>
-              <button type="button" class="chip-btn" data-val="Ingreso">📈 Ingreso</button>
-              <button type="button" class="chip-btn" data-val="Transferencia">⇄ Transferencia</button>
+            <div class="chip-picker chip-picker-4col" id="gasTipoChips">
+              <button type="button" class="chip-btn active" data-val="Gasto">Gasto</button>
+              <button type="button" class="chip-btn" data-val="Vencimiento">Vencim.</button>
+              <button type="button" class="chip-btn" data-val="Ingreso">Ingreso</button>
+              <button type="button" class="chip-btn" data-val="Transferencia">Transf.</button>
             </div>
           </div>
 
           <div class="form-group full">
-            <label id="gasCuentaLabel">Cuenta / Tarjeta</label>
-            <div class="chip-picker" id="gasCuentaChips"></div>
+            <label for="gasCuentaId" id="gasCuentaLabel">Cuenta / Tarjeta</label>
+            <select id="gasCuentaId" class="form-control"></select>
           </div>
 
           <div class="form-group full hidden" id="gasCuentaDestinoWrap">
-            <label>Cuenta destino</label>
-            <div class="chip-picker" id="gasCuentaDestinoChips"></div>
-          </div>
-
-          <div class="form-group full hidden" id="gasMonedaWrap">
-            <label>Moneda</label>
-            <div class="chip-picker" id="gasMonedaChips">
-              <button type="button" class="chip-btn active" data-val="ARS">ARS $</button>
-              <button type="button" class="chip-btn" data-val="USD">USD US$</button>
-            </div>
+            <label for="gasCuentaDestinoId">Cuenta destino</label>
+            <select id="gasCuentaDestinoId" class="form-control"></select>
           </div>
 
           <div class="form-group full hidden" id="gasCuotasWrap">
             <label>Cuotas</label>
-            <div class="chip-picker" id="gasCuotasChips">
+            <div class="chip-picker chip-picker-5col-plain" id="gasCuotasChips">
               <button type="button" class="chip-btn active" data-val="1">1 pago</button>
               <button type="button" class="chip-btn" data-val="3">3</button>
               <button type="button" class="chip-btn" data-val="6">6</button>
@@ -994,13 +993,21 @@
             <div class="text-muted hidden" id="gasCuotasPreview" style="font-size:0.78rem;margin-top:0.25rem"></div>
           </div>
 
-          <div class="form-group">
-            <label for="gasMonto" id="gasMontoLabel">Monto *</label>
-            <input type="number" step="0.01" id="gasMonto" class="form-control" required inputmode="decimal" />
-          </div>
-          <div class="form-group">
-            <label for="gasFechaVenc" id="gasFechaLabel">Fecha / Vencimiento</label>
-            <input type="date" id="gasFechaVenc" class="form-control" />
+          <div class="form-group full">
+            <div class="gas-monto-fecha-row">
+              <div class="form-group">
+                <label for="gasMonto" id="gasMontoLabel">Monto *</label>
+                <div class="monto-inline-wrap">
+                  <input type="number" step="0.01" id="gasMonto" class="form-control" required inputmode="decimal" />
+                  <span id="gasMonedaBadge" class="monto-curr-badge">ARS</span>
+                  <button type="button" id="btnGasMonedaSwap" class="monto-curr-btn hidden" title="Cambiar moneda">ARS ⇄</button>
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="gasFechaVenc" id="gasFechaLabel">Fecha</label>
+                <input type="date" id="gasFechaVenc" class="form-control" />
+              </div>
+            </div>
           </div>
 
           <div class="form-group full hidden" id="gasFxWrap">
@@ -1017,18 +1024,15 @@
             <div class="text-muted" id="gasFxHint" style="font-size:0.76rem;margin-top:0.2rem"></div>
           </div>
 
-          <div class="form-group full" id="gasConceptoWrap">
-            <label for="gasConcepto" id="gasConceptoLabel">Concepto *</label>
-            <input type="text" id="gasConcepto" class="form-control" required placeholder="Ej: Luz, Supermercado, Seguro auto" />
-          </div>
-
           <div class="form-group full" id="gasCategoriaWrap">
             <label>Categoría</label>
-            <div class="chip-picker" id="gasCategoriaChips"></div>
-            <div class="cat-inline-add hidden" id="gasNewCatBar">
-              <input type="text" id="gasNewCatInput" class="form-control" placeholder="Nombre de nueva categoría" />
-              <button type="button" class="btn btn-sm btn-primary" id="btnGasNewCatSave">Agregar</button>
-            </div>
+            <div class="chip-picker chip-picker-5col" id="gasCategoriaChips"></div>
+          </div>
+
+          <div class="form-group full" id="gasConceptoWrap">
+            <label for="gasConceptoSelect" id="gasConceptoLabel">Concepto *</label>
+            <select id="gasConceptoSelect" class="form-control"></select>
+            <input type="text" id="gasConceptoCustom" class="form-control hidden" placeholder="Escribí el nuevo concepto..." style="margin-top:0.35rem" />
           </div>
 
           <div class="form-group full" id="gasPagadoPorWrap">

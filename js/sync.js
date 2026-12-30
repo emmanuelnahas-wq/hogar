@@ -754,11 +754,17 @@
         break;
       case 'gastos_saveCategoria': {
         var catLow = String(p.nombre || '').trim().toLowerCase();
+        var padreLow = String(p.categoria_padre || '').trim().toLowerCase();
+        var tipoLow = String(p.tipo || 'egreso').trim().toLowerCase();
         var catIdx = st.gastos.categorias.findIndex(function (c) {
-          return c.id === p.id || String(c.nombre || '').trim().toLowerCase() === catLow;
+          return c.id === p.id || (
+            String(c.nombre || '').trim().toLowerCase() === catLow &&
+            String(c.categoria_padre || '').trim().toLowerCase() === padreLow &&
+            String(c.tipo || 'egreso').trim().toLowerCase() === tipoLow
+          );
         });
         var catObj = Object.assign({
-          icono: '🏷️', orden: 15, tipo: 'egreso', actualizado_en: nowIso, activo: true
+          icono: padreLow ? '' : '🏷️', orden: 20, tipo: 'egreso', categoria_padre: '', actualizado_en: nowIso, activo: true
         }, p);
         if (catIdx !== -1) {
           st.gastos.categorias[catIdx] = Object.assign({}, st.gastos.categorias[catIdx], catObj, { id: st.gastos.categorias[catIdx].id });
@@ -818,8 +824,8 @@
           st.gastos.gastos.push({
             id: p.impuestos_id || U.uid('gas'),
             tipo: 'Gasto',
-            concepto: 'Impuestos y sellos · ' + cardName,
-            categoria: 'Impuestos',
+            concepto: 'Impuestos tarjeta',
+            categoria: 'Otros',
             monto: Number(p.impuestos),
             moneda: pagoCur,
             fecha_vencimiento: pagoDate,
@@ -829,7 +835,7 @@
             recurrente: false,
             archivo_id: '',
             archivo_nombre: '',
-            notas: '[cargo-resumen]' + (p.notas ? ' ' + p.notas : ''),
+            notas: '[cargo-resumen] ' + cardName + (p.notas ? ' · ' + p.notas : ''),
             creado_por: me,
             actualizado_en: nowIso,
             activo: true,
@@ -847,8 +853,8 @@
           st.gastos.gastos.push({
             id: p.intereses_id || U.uid('gas'),
             tipo: 'Gasto',
-            concepto: 'Intereses y mant. · ' + cardName,
-            categoria: 'Financieros',
+            concepto: 'Intereses tarjeta',
+            categoria: 'Otros',
             monto: Number(p.intereses),
             moneda: pagoCur,
             fecha_vencimiento: pagoDate,
@@ -858,7 +864,7 @@
             recurrente: false,
             archivo_id: '',
             archivo_nombre: '',
-            notas: '[cargo-resumen]' + (p.notas ? ' ' + p.notas : ''),
+            notas: '[cargo-resumen] ' + cardName + (p.notas ? ' · ' + p.notas : ''),
             creado_por: me,
             actualizado_en: nowIso,
             activo: true,

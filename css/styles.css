@@ -2778,3 +2778,153 @@ textarea.form-control { min-height: 76px; resize: vertical; }
     grid-column: 1 / -1;
   }
 }
+
+/* =========================================
+   V2.16: FORMULARIO COMPACTO DE GASTOS
+   ========================================= */
+.chip-picker-4col {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.chip-picker-4col .chip-btn {
+  min-width: 0;
+  padding: 0.35rem 0.2rem;
+  font-size: 0.77rem;
+  justify-content: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chip-picker-5col {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.chip-picker-5col.cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.chip-picker-5col .chip-btn {
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+  padding: 0.32rem 0.12rem;
+  font-size: 0.69rem;
+  line-height: 1.1;
+  min-height: 46px;
+  justify-content: center;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chip-picker-5col .chip-btn .cat-ic {
+  font-size: 0.95rem;
+  line-height: 1;
+}
+
+.chip-picker-5col-plain {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.chip-picker-5col-plain .chip-btn {
+  min-width: 0;
+  justify-content: center;
+  padding: 0.32rem 0.2rem;
+  font-size: 0.76rem;
+  white-space: nowrap;
+}
+
+.gas-monto-fecha-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 0.45rem;
+}
+
+.gas-monto-fecha-row .form-group {
+  min-width: 0;
+}
+
+.gas-monto-fecha-row input[type="date"].form-control {
+  min-width: 0;
+  width: 100%;
+  padding-left: 0.4rem;
+  padding-right: 0.3rem;
+  font-size: 0.84rem;
+}
+
+.monto-inline-wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+}
+
+.monto-inline-wrap .form-control {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  min-width: 0;
+}
+
+.monto-curr-badge,
+.monto-curr-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 0.55rem;
+  min-width: 48px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  border: 1px solid var(--border);
+  border-left: none;
+  border-top-right-radius: var(--radius-sm);
+  border-bottom-right-radius: var(--radius-sm);
+  white-space: nowrap;
+}
+
+.monto-curr-badge {
+  background: var(--bg-surface-alt);
+  color: var(--text-muted);
+}
+
+.monto-curr-btn {
+  background: var(--primary-soft);
+  color: var(--primary);
+  cursor: pointer;
+}
+
+.cat-resumen-add {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.cat-subconcepts {
+  font-size: 0.73rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+  line-height: 1.3;
+}
+
+.cat-manage-parent {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+@media (max-width: 420px) {
+  .cat-resumen-add {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .cat-resumen-add #resumenNewCatParent {
+    grid-column: 1 / -1;
+    max-width: none !important;
+  }
+}
