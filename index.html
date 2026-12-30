@@ -11,7 +11,7 @@
   <link rel="manifest" href="./manifest.json?v=2.14" />
   <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-  <link rel="stylesheet" href="./css/styles.css?v=2.12" />
+  <link rel="stylesheet" href="./css/styles.css?v=2.15" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
@@ -48,7 +48,7 @@
             <div class="brand-icon"><img src="./icons/icon-192.png" alt="HOGAR" /></div>
           </button>
           <div class="brand-meta">
-            <button type="button" class="brand-title-btn" id="btnOpenSettingsTitle" title="Configuración de HOGAR">HOGAR <span class="brand-version" id="brandVersion">v2.14</span> <span class="brand-caret">▾</span></button>
+            <button type="button" class="brand-title-btn" id="btnOpenSettingsTitle" title="Configuración de HOGAR">HOGAR <span class="brand-version" id="brandVersion">v2.15</span> <span class="brand-caret">▾</span></button>
             <span class="header-sync-mini" id="headerSyncText" title="Toca para sincronizar">● Al día</span>
           </div>
         </div>
@@ -489,29 +489,85 @@
           <div id="mantoActivosGrid" class="cards-grid"></div>
         </div>
 
-        <!-- Sub-vista Gastos y Pagos -->
+        <!-- Sub-vista Gastos y Pagos (v2.15) -->
         <div id="hogar-sub-gastos" class="hogar-subview">
-          <div class="cal-nav">
+          <div class="segmented gastos-subtabs" role="tablist">
+            <button type="button" class="seg-btn active" data-gastos-tab="movimientos">Movimientos</button>
+            <button type="button" class="seg-btn" data-gastos-tab="cuentas">Cuentas y Tarjetas</button>
+            <button type="button" class="seg-btn" data-gastos-tab="resumen">Resumen</button>
+          </div>
+
+          <div class="cal-nav" id="gastosMonthBar">
             <button type="button" class="icon-btn" id="btnGastosPrevMonth" aria-label="Mes anterior">‹</button>
             <div class="cal-range-label" id="gastosMonthLabel"></div>
             <button type="button" class="icon-btn" id="btnGastosNextMonth" aria-label="Mes siguiente">›</button>
           </div>
-          <div id="gastosStatsGrid" class="stats-grid"></div>
-          <div class="card" style="margin-bottom:0.85rem">
-            <div class="card-title" style="margin-bottom:0.55rem">Resumen por categoría</div>
-            <div id="gastosBreakdownBox"></div>
+
+          <!-- Panel 1: Movimientos -->
+          <div id="gastos-panel-movimientos">
+            <div id="gastosQuickStrip" class="gastos-quick-strip"></div>
+            <div class="gastos-toolbar">
+              <select id="gastosFilter" class="form-control">
+                <option value="todos">Todos</option>
+                <option value="gastos">Gastos</option>
+                <option value="vencimientos">Vencimientos</option>
+                <option value="ingresos">Ingresos</option>
+                <option value="tarjeta">Con tarjeta</option>
+                <option value="transferencias">Transferencias</option>
+                <option value="pagos_tarjeta">Pagos tarjeta</option>
+                <option value="pendientes">Pendientes</option>
+              </select>
+              <select id="gastosAccountFilter" class="form-control">
+                <option value="">Todas las cuentas</option>
+              </select>
+              <button type="button" class="btn btn-sm btn-primary" id="btnGastosAdd">+ Movimiento</button>
+            </div>
+            <div id="gastosListGrid" class="cards-grid gastos-cards-list"></div>
           </div>
-          <div class="card-header">
-            <select id="gastosFilter" class="form-control" style="max-width:190px">
-              <option value="todos">Todos</option>
-              <option value="vencimientos">Vencimientos</option>
-              <option value="gastos">Gastos diarios</option>
-              <option value="ingresos">Ingresos</option>
-              <option value="pendientes">Pendientes</option>
-            </select>
-            <button type="button" class="btn btn-sm btn-primary" id="btnGastosAdd">+ Gasto / Pago</button>
+
+          <!-- Panel 2: Cuentas y Tarjetas -->
+          <div id="gastos-panel-cuentas" class="hidden">
+            <div id="gastosCuentasTotals" class="stats-grid" style="margin-bottom:0.8rem"></div>
+            <div class="card-header" style="margin-bottom:0.5rem">
+              <div class="card-title">🏦 Cuentas / Cajas</div>
+              <button type="button" class="btn btn-sm btn-primary" id="btnAddCuenta">+ Cuenta</button>
+            </div>
+            <div id="gastosCuentasGrid" class="cards-grid" style="margin-bottom:1rem"></div>
+
+            <div class="card-header" style="margin-bottom:0.5rem">
+              <div class="card-title">💳 Tarjetas de crédito</div>
+              <button type="button" class="btn btn-sm btn-primary" id="btnAddTarjeta">+ Tarjeta</button>
+            </div>
+            <div id="gastosTarjetasGrid" class="cards-grid"></div>
           </div>
-          <div id="gastosListGrid" class="cards-grid"></div>
+
+          <!-- Panel 3: Resumen -->
+          <div id="gastos-panel-resumen" class="hidden">
+            <div id="gastosStatsGrid" class="gastos-stats-wrap"></div>
+            <div class="card" style="margin-bottom:0.75rem">
+              <div class="card-title" style="margin-bottom:0.55rem">Egresos por categoría</div>
+              <div id="gastosBreakdownBox"></div>
+            </div>
+            <div class="card" style="margin-bottom:0.75rem">
+              <div class="card-title" style="margin-bottom:0.55rem">Gastos por persona</div>
+              <div id="gastosByUserBox"></div>
+            </div>
+            <div class="card" style="margin-bottom:0.75rem">
+              <div class="card-title" style="margin-bottom:0.55rem">Egresos por cuenta / tarjeta</div>
+              <div id="gastosByAccountBox"></div>
+            </div>
+            <div class="card">
+              <div class="card-header" style="margin-bottom:0.5rem">
+                <div class="card-title">Categorías</div>
+                <button type="button" class="btn btn-sm btn-outline" id="btnResumenAddCatToggle">+ Categoría</button>
+              </div>
+              <div class="cat-inline-add hidden" id="resumenNewCatBar" style="margin-bottom:0.6rem">
+                <input type="text" id="resumenNewCatInput" class="form-control" placeholder="Ej: Mascotas, Suscripciones" />
+                <button type="button" class="btn btn-sm btn-primary" id="btnResumenNewCatSave">Agregar</button>
+              </div>
+              <div id="gastosCategoriasManageBox"></div>
+            </div>
+          </div>
         </div>
 
         <!-- Sub-vista Familia -->
@@ -874,25 +930,273 @@
     </div>
   </div>
 
-  <!-- MODAL: GASTO / PAGO -->
+  <!-- MODAL: GASTO / PAGO / TRANSFERENCIA (v2.15) -->
   <div class="modal-backdrop" id="gastoModal" role="dialog" aria-modal="true">
     <div class="modal-box">
-      <div class="modal-header"><h3 class="modal-title" id="gastoModalTitle">Nuevo Gasto / Pago</h3><button type="button" class="icon-btn" data-close-modal="gastoModal">&times;</button></div>
+      <div class="modal-header"><h3 class="modal-title" id="gastoModalTitle">Nuevo Movimiento</h3><button type="button" class="icon-btn" data-close-modal="gastoModal">&times;</button></div>
       <form id="gastoForm">
         <input type="hidden" id="gasId" />
+        <input type="hidden" id="gasTipo" value="Gasto" />
+        <input type="hidden" id="gasCuentaId" />
+        <input type="hidden" id="gasCuentaDestinoId" />
+        <input type="hidden" id="gasMoneda" value="ARS" />
+        <input type="hidden" id="gasCategoria" value="Hogar" />
+        <input type="hidden" id="gasPagadoPor" />
+        <input type="hidden" id="gasEstado" value="pagado" />
+        <input type="hidden" id="gasCuotas" value="1" />
+        <input type="hidden" id="gasCuotasModo" value="total" />
+
         <div class="form-grid">
-          <div class="form-group"><label for="gasTipo">Tipo</label><select id="gasTipo" class="form-control"><option value="Gasto">Gasto diario</option><option value="Vencimiento">Vencimiento / Servicio</option><option value="Ingreso">Ingreso</option></select></div>
-          <div class="form-group"><label for="gasEstado">Estado</label><select id="gasEstado" class="form-control"><option value="pagado">Pagado</option><option value="pendiente">Pendiente</option></select></div>
-          <div class="form-group full"><label for="gasConcepto">Concepto *</label><input type="text" id="gasConcepto" class="form-control" required placeholder="Ej: Luz, Supermercado, Seguro auto" /></div>
-          <div class="form-group"><label for="gasCategoria">Categoría</label><select id="gasCategoria" class="form-control"><option value="Hogar">Hogar</option><option value="Servicios">Servicios</option><option value="Comida">Comida / Súper</option><option value="Vehículo">Vehículo</option><option value="Salud">Salud</option><option value="Impuestos">Impuestos</option><option value="Otros">Otros</option></select></div>
-          <div class="form-group"><label for="gasFechaVenc">Fecha / Vencimiento</label><input type="date" id="gasFechaVenc" class="form-control" /></div>
-          <div class="form-group"><label for="gasMonto">Monto *</label><input type="number" step="0.01" id="gasMonto" class="form-control" required /></div>
-          <div class="form-group"><label for="gasMoneda">Moneda</label><select id="gasMoneda" class="form-control"><option value="ARS">ARS</option><option value="USD">USD</option></select></div>
-          <div class="form-group full"><label class="check-row"><input type="checkbox" id="gasRecurrente" /> Pago recurrente mensual</label></div>
-          <div class="form-group full"><label for="gasFileInput">Comprobante (foto o PDF)</label><input type="file" id="gasFileInput" class="form-control" accept="image/*,.pdf" /><div class="text-muted" id="gasFileHint"></div></div>
-          <div class="form-group full"><label for="gasNotas">Notas</label><textarea id="gasNotas" class="form-control"></textarea></div>
+          <div class="form-group full">
+            <label>Tipo</label>
+            <div class="chip-picker" id="gasTipoChips">
+              <button type="button" class="chip-btn active" data-val="Gasto">💸 Gasto</button>
+              <button type="button" class="chip-btn" data-val="Vencimiento">🗓️ Vencimiento</button>
+              <button type="button" class="chip-btn" data-val="Ingreso">📈 Ingreso</button>
+              <button type="button" class="chip-btn" data-val="Transferencia">⇄ Transferencia</button>
+            </div>
+          </div>
+
+          <div class="form-group full">
+            <label id="gasCuentaLabel">Cuenta / Tarjeta</label>
+            <div class="chip-picker" id="gasCuentaChips"></div>
+          </div>
+
+          <div class="form-group full hidden" id="gasCuentaDestinoWrap">
+            <label>Cuenta destino</label>
+            <div class="chip-picker" id="gasCuentaDestinoChips"></div>
+          </div>
+
+          <div class="form-group full hidden" id="gasMonedaWrap">
+            <label>Moneda</label>
+            <div class="chip-picker" id="gasMonedaChips">
+              <button type="button" class="chip-btn active" data-val="ARS">ARS $</button>
+              <button type="button" class="chip-btn" data-val="USD">USD US$</button>
+            </div>
+          </div>
+
+          <div class="form-group full hidden" id="gasCuotasWrap">
+            <label>Cuotas</label>
+            <div class="chip-picker" id="gasCuotasChips">
+              <button type="button" class="chip-btn active" data-val="1">1 pago</button>
+              <button type="button" class="chip-btn" data-val="3">3</button>
+              <button type="button" class="chip-btn" data-val="6">6</button>
+              <button type="button" class="chip-btn" data-val="12">12</button>
+              <button type="button" class="chip-btn" data-val="custom">Otra</button>
+            </div>
+            <div class="gas-cuotas-extra hidden" id="gasCuotasExtraWrap">
+              <input type="number" id="gasCuotasCustom" class="form-control hidden" min="2" max="60" value="2" placeholder="Cant." style="max-width:84px" />
+              <div class="chip-picker" id="gasCuotasModoChips">
+                <button type="button" class="chip-btn active" data-val="total">Monto total</button>
+                <button type="button" class="chip-btn" data-val="cuota">Valor por cuota</button>
+              </div>
+            </div>
+            <div class="text-muted hidden" id="gasCuotasPreview" style="font-size:0.78rem;margin-top:0.25rem"></div>
+          </div>
+
+          <div class="form-group">
+            <label for="gasMonto" id="gasMontoLabel">Monto *</label>
+            <input type="number" step="0.01" id="gasMonto" class="form-control" required inputmode="decimal" />
+          </div>
+          <div class="form-group">
+            <label for="gasFechaVenc" id="gasFechaLabel">Fecha / Vencimiento</label>
+            <input type="date" id="gasFechaVenc" class="form-control" />
+          </div>
+
+          <div class="form-group full hidden" id="gasFxWrap">
+            <div class="fx-row">
+              <div class="form-group">
+                <label for="gasTipoCambio">Tipo de cambio (1 USD = ARS)</label>
+                <input type="number" step="0.01" id="gasTipoCambio" class="form-control" placeholder="Ej: 1200" inputmode="decimal" />
+              </div>
+              <div class="form-group">
+                <label for="gasMontoDestino" id="gasMontoDestinoLabel">Monto destino</label>
+                <input type="number" step="0.01" id="gasMontoDestino" class="form-control" inputmode="decimal" />
+              </div>
+            </div>
+            <div class="text-muted" id="gasFxHint" style="font-size:0.76rem;margin-top:0.2rem"></div>
+          </div>
+
+          <div class="form-group full" id="gasConceptoWrap">
+            <label for="gasConcepto" id="gasConceptoLabel">Concepto *</label>
+            <input type="text" id="gasConcepto" class="form-control" required placeholder="Ej: Luz, Supermercado, Seguro auto" />
+          </div>
+
+          <div class="form-group full" id="gasCategoriaWrap">
+            <label>Categoría</label>
+            <div class="chip-picker" id="gasCategoriaChips"></div>
+            <div class="cat-inline-add hidden" id="gasNewCatBar">
+              <input type="text" id="gasNewCatInput" class="form-control" placeholder="Nombre de nueva categoría" />
+              <button type="button" class="btn btn-sm btn-primary" id="btnGasNewCatSave">Agregar</button>
+            </div>
+          </div>
+
+          <div class="form-group full" id="gasPagadoPorWrap">
+            <label id="gasPagadoPorLabel">Quién realizó el pago</label>
+            <div class="chip-picker" id="gasPagadoPorChips"></div>
+          </div>
+
+          <div class="form-group full" id="gasEstadoWrap">
+            <label>Estado</label>
+            <div class="chip-picker" id="gasEstadoChips">
+              <button type="button" class="chip-btn active" data-val="pagado">✓ Pagado</button>
+              <button type="button" class="chip-btn" data-val="pendiente">⏳ Pendiente</button>
+            </div>
+            <div class="text-muted hidden" id="gasCardPendingHint" style="font-size:0.78rem;margin-top:0.25rem">
+              Quedará pendiente en el resumen de la tarjeta hasta que registres el pago de la tarjeta.
+            </div>
+          </div>
+
+          <div class="form-group full" id="gasRecurrenteWrap">
+            <label class="check-row"><input type="checkbox" id="gasRecurrente" /> Pago recurrente mensual</label>
+          </div>
+          <div class="form-group full">
+            <label for="gasFileInput">Comprobante (foto o PDF)</label>
+            <input type="file" id="gasFileInput" class="form-control" accept="image/*,.pdf" />
+            <div class="text-muted" id="gasFileHint"></div>
+          </div>
+          <div class="form-group full">
+            <label for="gasNotas">Notas</label>
+            <textarea id="gasNotas" class="form-control" rows="2"></textarea>
+          </div>
         </div>
         <div class="modal-footer"><button type="button" class="btn btn-outline" data-close-modal="gastoModal">Cancelar</button><button type="submit" class="btn btn-primary">Guardar</button></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: CUENTA / TARJETA -->
+  <div class="modal-backdrop" id="cuentaModal" role="dialog" aria-modal="true">
+    <div class="modal-box modal-sm">
+      <div class="modal-header"><h3 class="modal-title" id="cuentaModalTitle">Nueva Cuenta</h3><button type="button" class="icon-btn" data-close-modal="cuentaModal">&times;</button></div>
+      <form id="cuentaForm">
+        <input type="hidden" id="ctaId" />
+        <input type="hidden" id="ctaTipo" value="efectivo" />
+        <input type="hidden" id="ctaMoneda" value="ARS" />
+        <input type="hidden" id="ctaColor" value="#0284c7" />
+        <div class="form-grid">
+          <div class="form-group full">
+            <label>Tipo</label>
+            <div class="chip-picker" id="ctaTipoChips">
+              <button type="button" class="chip-btn active" data-val="efectivo">💵 Efectivo</button>
+              <button type="button" class="chip-btn" data-val="banco">🏦 Banco</button>
+              <button type="button" class="chip-btn" data-val="billetera">📱 Billetera</button>
+              <button type="button" class="chip-btn" data-val="tarjeta">💳 Tarjeta</button>
+            </div>
+          </div>
+          <div class="form-group full">
+            <label for="ctaNombre">Nombre *</label>
+            <input type="text" id="ctaNombre" class="form-control" required placeholder="Ej: Efectivo, Mercado Pago, Visa Galicia" />
+          </div>
+          <div class="form-group full" id="ctaMonedaWrap">
+            <label>Moneda</label>
+            <div class="chip-picker" id="ctaMonedaChips">
+              <button type="button" class="chip-btn active" data-val="ARS">ARS $</button>
+              <button type="button" class="chip-btn" data-val="USD">USD US$</button>
+            </div>
+          </div>
+          <div class="form-group full" id="ctaSaldoWrap">
+            <label for="ctaSaldoInicial">Saldo inicial</label>
+            <input type="number" step="0.01" id="ctaSaldoInicial" class="form-control" value="0" inputmode="decimal" />
+          </div>
+          <div class="form-group hidden" id="ctaCierreWrap">
+            <label for="ctaDiaCierre">Día de cierre (1-31)</label>
+            <input type="number" min="1" max="31" id="ctaDiaCierre" class="form-control" placeholder="Ej: 25" />
+          </div>
+          <div class="form-group hidden" id="ctaVencWrap">
+            <label for="ctaDiaVenc">Día vencimiento (1-31)</label>
+            <input type="number" min="1" max="31" id="ctaDiaVenc" class="form-control" placeholder="Ej: 5" />
+          </div>
+          <div class="form-group full">
+            <label>Color</label>
+            <div class="color-picker-row" id="ctaColorChips">
+              <button type="button" class="color-swatch active" data-val="#0284c7" style="background:#0284c7" aria-label="Azul"></button>
+              <button type="button" class="color-swatch" data-val="#059669" style="background:#059669" aria-label="Verde"></button>
+              <button type="button" class="color-swatch" data-val="#7c3aed" style="background:#7c3aed" aria-label="Violeta"></button>
+              <button type="button" class="color-swatch" data-val="#d97706" style="background:#d97706" aria-label="Ámbar"></button>
+              <button type="button" class="color-swatch" data-val="#e11d48" style="background:#e11d48" aria-label="Rojo"></button>
+              <button type="button" class="color-swatch" data-val="#0d9488" style="background:#0d9488" aria-label="Turquesa"></button>
+              <button type="button" class="color-swatch" data-val="#475569" style="background:#475569" aria-label="Gris"></button>
+            </div>
+          </div>
+          <div class="form-group full">
+            <label for="ctaNotas">Notas</label>
+            <textarea id="ctaNotas" class="form-control" rows="2"></textarea>
+          </div>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline" data-close-modal="cuentaModal">Cancelar</button><button type="submit" class="btn btn-primary">Guardar</button></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: PAGAR TARJETA -->
+  <div class="modal-backdrop" id="pagarTarjetaModal" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <div class="modal-header"><h3 class="modal-title" id="ptModalTitle">Pagar tarjeta</h3><button type="button" class="icon-btn" data-close-modal="pagarTarjetaModal">&times;</button></div>
+      <form id="pagarTarjetaForm">
+        <input type="hidden" id="ptTarjetaId" />
+        <input type="hidden" id="ptCuentaPagoId" />
+        <input type="hidden" id="ptPagadoPor" />
+
+        <div class="form-group full" style="margin-bottom:0.6rem">
+          <div class="card-header" style="margin-bottom:0.35rem">
+            <label style="margin:0;font-weight:800">Consumos incluidos</label>
+            <div class="flex-wrap-gap" style="gap:0.25rem">
+              <button type="button" class="btn btn-xs btn-outline" id="btnPtSelMes">Este mes</button>
+              <button type="button" class="btn btn-xs btn-outline" id="btnPtSelTodos">Todos</button>
+              <button type="button" class="btn btn-xs btn-outline" id="btnPtSelNinguno">Ninguno</button>
+            </div>
+          </div>
+          <div id="ptItemsList" class="pt-items-list"></div>
+          <div id="ptSubtotalBox" class="pt-subtotal-box"></div>
+        </div>
+
+        <div class="form-grid">
+          <div class="form-group full">
+            <label>Cuenta de pago (de dónde sale el dinero)</label>
+            <div class="chip-picker" id="ptCuentaPagoChips"></div>
+          </div>
+
+          <div class="form-group full hidden" id="ptFxWrap">
+            <label for="ptTipoCambio">Tipo de cambio (1 USD = ARS)</label>
+            <input type="number" step="0.01" id="ptTipoCambio" class="form-control" placeholder="Ej: 1200" inputmode="decimal" />
+            <div class="text-muted" id="ptFxPreview" style="font-size:0.76rem;margin-top:0.2rem"></div>
+          </div>
+
+          <div class="form-group">
+            <label for="ptImpuestos">Impuestos / Sellos</label>
+            <input type="number" step="0.01" min="0" id="ptImpuestos" class="form-control" value="0" inputmode="decimal" />
+          </div>
+          <div class="form-group">
+            <label for="ptIntereses">Intereses / Mant.</label>
+            <input type="number" step="0.01" min="0" id="ptIntereses" class="form-control" value="0" inputmode="decimal" />
+          </div>
+
+          <div class="form-group full">
+            <label>Quién realiza el pago</label>
+            <div class="chip-picker" id="ptPagadoPorChips"></div>
+          </div>
+
+          <div class="form-group">
+            <label for="ptFechaPago">Fecha de pago</label>
+            <input type="date" id="ptFechaPago" class="form-control" required />
+          </div>
+          <div class="form-group">
+            <label>Total a debitar</label>
+            <div id="ptGrandTotalBox" class="pt-grand-total">ARS $0</div>
+          </div>
+
+          <div class="form-group full">
+            <label for="ptFileInput">Comprobante (foto o PDF)</label>
+            <input type="file" id="ptFileInput" class="form-control" accept="image/*,.pdf" />
+            <div class="text-muted" id="ptFileHint"></div>
+          </div>
+          <div class="form-group full">
+            <label for="ptNotas">Notas</label>
+            <textarea id="ptNotas" class="form-control" rows="2"></textarea>
+          </div>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline" data-close-modal="pagarTarjetaModal">Cancelar</button><button type="submit" class="btn btn-primary">Confirmar pago</button></div>
       </form>
     </div>
   </div>

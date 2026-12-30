@@ -366,8 +366,11 @@
     }
     if (hasAccess('gastos') && appState && appState.gastos) {
       (appState.gastos.gastos || []).forEach(function (g) {
+        var tipo = String(g.tipo || 'Gasto');
         var f = String(g.fecha_vencimiento || g.fecha_pago || '').slice(0, 10);
-        if (f) push(f, 'pay', (g.estado === 'pagado' ? '✓ Pagado: ' : 'Pago: ') + g.concepto + ' (' + U.formatCurrency(g.monto, g.moneda) + ')');
+        if (!f) return;
+        var pfx = tipo === 'Ingreso' ? '📈 ' : tipo === 'Transferencia' ? '⇄ ' : tipo === 'PagoTarjeta' ? '💳 ' : (g.estado === 'pagado' ? '✓ Pagado: ' : 'Pago: ');
+        push(f, 'pay', pfx + g.concepto + ' (' + U.formatCurrency(g.monto, g.moneda) + ')');
       });
     }
     if (hasAccess('mantenimiento') && appState && appState.mantenimiento) {
@@ -613,21 +616,27 @@
         var movs = window.GastosModule.getRecentMovements(7);
         var movByDay = {};
         movs.forEach(function (g) {
-          var isIngreso = g.tipo === 'Ingreso';
+          var tipo = String(g.tipo || 'Gasto');
+          var isIngreso = tipo === 'Ingreso';
+          var isTransf = tipo === 'Transferencia';
+          var isPagoTc = tipo === 'PagoTarjeta';
+          var icon = isIngreso ? '📈 ' : isTransf ? '⇄ ' : isPagoTc ? '💳 ' : '💸 ';
+          var sign = isIngreso ? '+ ' : isTransf ? '⇄ ' : '− ';
+          var amtCls = isIngreso ? 'income' : (isTransf || isPagoTc ? '' : 'expense');
           var fecha = String(g.fecha_pago || g.fecha_vencimiento || String(g.actualizado_en || '').slice(0, 10) || '').slice(0, 10);
           var key = fecha || '0000-00-00';
           if (!movByDay[key]) movByDay[key] = [];
           movByDay[key].push(
             '<div class="hoy-mov-row">' +
               '<div class="hoy-mov-left">' +
-                '<div class="hoy-mov-title">' + (isIngreso ? '📈 ' : '💸 ') + U.escapeHtml(g.concepto) + '</div>' +
+                '<div class="hoy-mov-title">' + icon + U.escapeHtml(g.concepto) + '</div>' +
                 '<div class="text-muted" style="font-size:0.75rem">' +
-                  U.escapeHtml(g.categoria || 'Hogar') +
-                  (!isIngreso && g.estado !== 'pagado' ? ' · <span class="badge badge-warning" style="font-size:0.65rem;padding:0.08rem 0.35rem">Pendiente</span>' : '') +
+                  U.escapeHtml(isTransf ? 'Transferencia' : isPagoTc ? 'Pago tarjeta' : (g.categoria || 'Hogar')) +
+                  (!isIngreso && !isTransf && !isPagoTc && g.estado !== 'pagado' ? ' · <span class="badge badge-warning" style="font-size:0.65rem;padding:0.08rem 0.35rem">Pendiente</span>' : '') +
                 '</div>' +
               '</div>' +
-              '<div class="mov-amount ' + (isIngreso ? 'income' : 'expense') + '">' +
-                (isIngreso ? '+ ' : '− ') + U.formatCurrency(g.monto, g.moneda) +
+              '<div class="mov-amount ' + amtCls + '">' +
+                sign + U.formatCurrency(g.monto, g.moneda) +
               '</div>' +
             '</div>'
           );

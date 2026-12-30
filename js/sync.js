@@ -21,7 +21,8 @@
     salud_savePerfil: true,
     salud_importMediplan: true,
     manto_addActivoFoto: true,
-    manto_deleteActivoFoto: true
+    manto_deleteActivoFoto: true,
+    gastos_pagarTarjeta: true
   };
 
   var getState = null;
@@ -87,7 +88,10 @@
     if (!st.listas.catalogo) st.listas.catalogo = [];
     if (!st.comidas) st.comidas = { menus: [], plan: [] };
     if (!st.mantenimiento) st.mantenimiento = { activos: [], mantenimientos: [] };
-    if (!st.gastos) st.gastos = { gastos: [] };
+    if (!st.gastos) st.gastos = { gastos: [], cuentas: [], categorias: [] };
+    if (!Array.isArray(st.gastos.gastos)) st.gastos.gastos = [];
+    if (!Array.isArray(st.gastos.cuentas)) st.gastos.cuentas = [];
+    if (!Array.isArray(st.gastos.categorias)) st.gastos.categorias = [];
     if (!st.notificaciones) st.notificaciones = [];
     if (!st.usuarios) st.usuarios = [];
   }
@@ -351,21 +355,58 @@
         return { label: 'eliminar mantenimiento', inverseOps: [{ action: 'manto_saveMantenimiento', payload: Object.assign(clone(dMnt), { _isNew: false }) }] };
       }
       case 'gastos_save': {
+        if (Array.isArray(p.cuotas_items) && p.cuotas_items.length > 0) {
+          return {
+            label: 'compra en ' + p.cuotas_items.length + ' cuotas',
+            inverseOps: p.cuotas_items.map(function (it) {
+              return { action: 'gastos_delete', payload: { id: it.id } };
+            })
+          };
+        }
         var prevG = !p._isNew ? st.gastos.gastos.find(function (x) { return x.id === p.id; }) : null;
         if (p._isNew || !prevG) {
-          return { label: 'nuevo gasto', inverseOps: [{ action: 'gastos_delete', payload: { id: p.id } }] };
+          return { label: 'nuevo movimiento', inverseOps: [{ action: 'gastos_delete', payload: { id: p.id } }] };
         }
-        return { label: 'editar gasto', inverseOps: [{ action: 'gastos_save', payload: Object.assign(clone(prevG), { _isNew: false }) }] };
+        return { label: 'editar movimiento', inverseOps: [{ action: 'gastos_save', payload: Object.assign(clone(prevG), { _isNew: false }) }] };
       }
       case 'gastos_toggleEstado': {
         var tgG = st.gastos.gastos.find(function (x) { return x.id === p.id; });
         if (!tgG) return null;
-        return { label: 'estado de gasto', inverseOps: [{ action: 'gastos_toggleEstado', payload: { id: p.id, estado: tgG.estado } }] };
+        return { label: 'estado de movimiento', inverseOps: [{ action: 'gastos_toggleEstado', payload: { id: p.id, estado: tgG.estado, pagado_por: tgG.pagado_por } }] };
       }
       case 'gastos_delete': {
         var dG = st.gastos.gastos.find(function (x) { return x.id === p.id; });
-        if (!dG) return null;
-        return { label: 'eliminar gasto', inverseOps: [{ action: 'gastos_save', payload: Object.assign(clone(dG), { _isNew: false }) }] };
+        if (!dG || dG.tipo === 'PagoTarjeta') return null;
+        return { label: 'eliminar movimiento', inverseOps: [{ action: 'gastos_save', payload: Object.assign(clone(dG), { _isNew: false }) }] };
+      }
+      case 'gastos_saveCuenta': {
+        var prevCta = !p._isNew ? st.gastos.cuentas.find(function (x) { return x.id === p.id; }) : null;
+        if (p._isNew || !prevCta) {
+          return { label: 'nueva cuenta', inverseOps: [{ action: 'gastos_deleteCuenta', payload: { id: p.id } }] };
+        }
+        return { label: 'editar cuenta', inverseOps: [{ action: 'gastos_saveCuenta', payload: Object.assign(clone(prevCta), { _isNew: false }) }] };
+      }
+      case 'gastos_deleteCuenta': {
+        var dCta = st.gastos.cuentas.find(function (x) { return x.id === p.id; });
+        if (!dCta) return null;
+        return { label: 'eliminar cuenta', inverseOps: [{ action: 'gastos_saveCuenta', payload: Object.assign(clone(dCta), { _isNew: false }) }] };
+      }
+      case 'gastos_saveCategoria': {
+        var prevCat = st.gastos.categorias.find(function (x) {
+          return x.id === p.id || String(x.nombre || '').toLowerCase() === String(p.nombre || '').toLowerCase();
+        });
+        if (!prevCat) {
+          return { label: 'nueva categoría', inverseOps: [{ action: 'gastos_deleteCategoria', payload: { id: p.id } }] };
+        }
+        return null;
+      }
+      case 'gastos_deleteCategoria': {
+        var dCat = st.gastos.categorias.find(function (x) { return x.id === p.id; });
+        if (!dCat) return null;
+        return { label: 'quitar categoría', inverseOps: [{ action: 'gastos_saveCategoria', payload: clone(dCat) }] };
+      }
+      case 'gastos_pagarTarjeta': {
+        return { label: 'pago de tarjeta', inverseOps: [{ action: 'gastos_delete', payload: { id: p.id } }] };
       }
     }
     return null;
@@ -614,12 +655,50 @@
         st.mantenimiento.mantenimientos = st.mantenimiento.mantenimientos.filter(function (x) { return x.id !== p.id; });
         break;
 
-      // --- Gastos ---
+      // --- Gastos 2.0 ---
       case 'gastos_save': {
-        var gCopy = Object.assign({ pagado_por: me, creado_por: me, actualizado_en: nowIso, activo: true }, p);
+        if (Array.isArray(p.cuotas_items) && p.cuotas_items.length > 0) {
+          p.cuotas_items.forEach(function (it) {
+            upsertInArray(st.gastos.gastos, 'id', Object.assign({
+              pagado_por: p.pagado_por || me,
+              creado_por: me,
+              actualizado_en: nowIso,
+              activo: true,
+              recurrente: false,
+              cuenta_destino_id: '',
+              monto_destino: 0,
+              tipo_cambio: 0,
+              tarjeta_pago_id: ''
+            }, it, {
+              monto: Number(it.monto) || 0,
+              cuota_actual: Number(it.cuota_actual) || 1,
+              cuotas_total: Number(it.cuotas_total) || p.cuotas_items.length
+            }));
+          });
+          break;
+        }
+        var gCopy = Object.assign({
+          pagado_por: me,
+          creado_por: me,
+          actualizado_en: nowIso,
+          activo: true,
+          cuenta_id: '',
+          cuenta_destino_id: '',
+          monto_destino: 0,
+          tipo_cambio: 0,
+          tarjeta_pago_id: '',
+          cuota_actual: 0,
+          cuotas_total: 0,
+          grupo_cuotas_id: ''
+        }, p);
         delete gCopy.archivo;
         gCopy.monto = Number(p.monto) || 0;
+        gCopy.monto_destino = Number(p.monto_destino) || 0;
+        gCopy.tipo_cambio = Number(p.tipo_cambio) || 0;
+        gCopy.cuota_actual = Number(p.cuota_actual) || 0;
+        gCopy.cuotas_total = Number(p.cuotas_total) || 0;
         gCopy.recurrente = Boolean(p.recurrente);
+        if (gCopy.tipo === 'Transferencia') gCopy.estado = 'pagado';
         upsertInArray(st.gastos.gastos, 'id', gCopy);
         break;
       }
@@ -627,14 +706,174 @@
         var gg = st.gastos.gastos.find(function (x) { return x.id === p.id; });
         if (gg) {
           gg.estado = p.estado;
-          gg.fecha_pago = p.estado === 'pagado' ? U.getTodayISO() : '';
-          if (p.estado === 'pagado') gg.pagado_por = me;
+          gg.fecha_pago = p.estado === 'pagado' ? (p.fecha_pago || U.getTodayISO()) : '';
+          if (p.estado === 'pagado') gg.pagado_por = p.pagado_por || me;
+          else gg.tarjeta_pago_id = '';
+          gg.actualizado_en = nowIso;
         }
         break;
       }
-      case 'gastos_delete':
-        st.gastos.gastos = st.gastos.gastos.filter(function (x) { return x.id !== p.id; });
+      case 'gastos_delete': {
+        var targetG = st.gastos.gastos.find(function (x) { return x.id === p.id; });
+        if (targetG && targetG.tipo === 'PagoTarjeta') {
+          st.gastos.gastos = st.gastos.gastos.filter(function (row) {
+            if (row.id === p.id) return false;
+            if (row.tarjeta_pago_id === p.id) {
+              if (String(row.notas || '').indexOf('[cargo-resumen]') !== -1) return false;
+              row.estado = 'pendiente';
+              row.fecha_pago = '';
+              row.tarjeta_pago_id = '';
+              row.actualizado_en = nowIso;
+            }
+            return true;
+          });
+        } else {
+          st.gastos.gastos = st.gastos.gastos.filter(function (x) {
+            if (x.id === p.id) return false;
+            if (p.delete_group && targetG && targetG.grupo_cuotas_id && x.grupo_cuotas_id === targetG.grupo_cuotas_id && x.estado !== 'pagado') {
+              return false;
+            }
+            return true;
+          });
+        }
         break;
+      }
+      case 'gastos_saveCuenta': {
+        var ctaCopy = Object.assign({
+          creado_por: me, actualizado_en: nowIso, activo: true,
+          saldo_inicial: 0, dia_cierre: 0, dia_vencimiento: 0, color: '#0284c7', notas: ''
+        }, p);
+        ctaCopy.saldo_inicial = Number(ctaCopy.saldo_inicial) || 0;
+        ctaCopy.dia_cierre = Number(ctaCopy.dia_cierre) || 0;
+        ctaCopy.dia_vencimiento = Number(ctaCopy.dia_vencimiento) || 0;
+        upsertInArray(st.gastos.cuentas, 'id', ctaCopy);
+        break;
+      }
+      case 'gastos_deleteCuenta':
+        st.gastos.cuentas = st.gastos.cuentas.filter(function (x) { return x.id !== p.id; });
+        break;
+      case 'gastos_saveCategoria': {
+        var catLow = String(p.nombre || '').trim().toLowerCase();
+        var catIdx = st.gastos.categorias.findIndex(function (c) {
+          return c.id === p.id || String(c.nombre || '').trim().toLowerCase() === catLow;
+        });
+        var catObj = Object.assign({
+          icono: '🏷️', orden: 15, tipo: 'egreso', actualizado_en: nowIso, activo: true
+        }, p);
+        if (catIdx !== -1) {
+          st.gastos.categorias[catIdx] = Object.assign({}, st.gastos.categorias[catIdx], catObj, { id: st.gastos.categorias[catIdx].id });
+        } else {
+          st.gastos.categorias.push(catObj);
+        }
+        break;
+      }
+      case 'gastos_deleteCategoria':
+        st.gastos.categorias = st.gastos.categorias.filter(function (x) { return x.id !== p.id; });
+        break;
+      case 'gastos_pagarTarjeta': {
+        var cardObj = st.gastos.cuentas.find(function (c) { return c.id === p.tarjeta_id; });
+        var cardName = cardObj ? cardObj.nombre : 'Tarjeta';
+        var pagoDate = p.fecha_pago || U.getTodayISO();
+        var pagoBy = p.pagado_por || me;
+        var pagoCur = String(p.moneda || 'ARS').toUpperCase();
+        st.gastos.gastos.push({
+          id: p.id,
+          tipo: 'PagoTarjeta',
+          concepto: 'Pago ' + cardName,
+          categoria: 'Tarjeta',
+          monto: Number(p.monto_total) || 0,
+          moneda: pagoCur,
+          fecha_vencimiento: pagoDate,
+          fecha_pago: pagoDate,
+          pagado_por: pagoBy,
+          estado: 'pagado',
+          recurrente: false,
+          archivo_id: '',
+          archivo_nombre: '',
+          notas: p.notas || '',
+          creado_por: me,
+          actualizado_en: nowIso,
+          activo: true,
+          cuenta_id: p.cuenta_pago_id,
+          cuenta_destino_id: p.tarjeta_id,
+          monto_destino: 0,
+          tipo_cambio: Number(p.tipo_cambio) || 0,
+          tarjeta_pago_id: '',
+          cuota_actual: 0,
+          cuotas_total: 0,
+          grupo_cuotas_id: ''
+        });
+        var idsSet = {};
+        (p.item_ids || []).forEach(function (iid) { idsSet[iid] = true; });
+        st.gastos.gastos.forEach(function (row) {
+          if (idsSet[row.id]) {
+            row.estado = 'pagado';
+            row.fecha_pago = pagoDate;
+            row.pagado_por = pagoBy;
+            row.tarjeta_pago_id = p.id;
+            row.actualizado_en = nowIso;
+          }
+        });
+        if (Number(p.impuestos) > 0) {
+          st.gastos.gastos.push({
+            id: p.impuestos_id || U.uid('gas'),
+            tipo: 'Gasto',
+            concepto: 'Impuestos y sellos · ' + cardName,
+            categoria: 'Impuestos',
+            monto: Number(p.impuestos),
+            moneda: pagoCur,
+            fecha_vencimiento: pagoDate,
+            fecha_pago: pagoDate,
+            pagado_por: pagoBy,
+            estado: 'pagado',
+            recurrente: false,
+            archivo_id: '',
+            archivo_nombre: '',
+            notas: '[cargo-resumen]' + (p.notas ? ' ' + p.notas : ''),
+            creado_por: me,
+            actualizado_en: nowIso,
+            activo: true,
+            cuenta_id: p.tarjeta_id,
+            cuenta_destino_id: '',
+            monto_destino: 0,
+            tipo_cambio: 0,
+            tarjeta_pago_id: p.id,
+            cuota_actual: 0,
+            cuotas_total: 0,
+            grupo_cuotas_id: ''
+          });
+        }
+        if (Number(p.intereses) > 0) {
+          st.gastos.gastos.push({
+            id: p.intereses_id || U.uid('gas'),
+            tipo: 'Gasto',
+            concepto: 'Intereses y mant. · ' + cardName,
+            categoria: 'Financieros',
+            monto: Number(p.intereses),
+            moneda: pagoCur,
+            fecha_vencimiento: pagoDate,
+            fecha_pago: pagoDate,
+            pagado_por: pagoBy,
+            estado: 'pagado',
+            recurrente: false,
+            archivo_id: '',
+            archivo_nombre: '',
+            notas: '[cargo-resumen]' + (p.notas ? ' ' + p.notas : ''),
+            creado_por: me,
+            actualizado_en: nowIso,
+            activo: true,
+            cuenta_id: p.tarjeta_id,
+            cuenta_destino_id: '',
+            monto_destino: 0,
+            tipo_cambio: 0,
+            tarjeta_pago_id: p.id,
+            cuota_actual: 0,
+            cuotas_total: 0,
+            grupo_cuotas_id: ''
+          });
+        }
+        break;
+      }
 
       // --- Notificaciones / Usuarios / Preferencias ---
       case 'notificaciones_markRead':

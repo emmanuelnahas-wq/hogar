@@ -2329,3 +2329,452 @@ textarea.form-control { min-height: 76px; resize: vertical; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* =========================================
+   V2.15: MÓDULO GASTOS 2.0 (CUENTAS,
+   TARJETAS, CUOTAS Y CHIP PICKERS)
+   ========================================= */
+.gastos-subtabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-bottom: 0.65rem;
+  gap: 3px;
+  padding: 3px;
+}
+
+.gastos-subtabs .seg-btn {
+  min-height: 36px;
+  padding: 0.25rem 0.35rem;
+  font-size: 0.78rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gastos-quick-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-bottom: 0.6rem;
+}
+
+.gastos-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+
+.gastos-kpi-pill {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  padding: 0.4rem 0.5rem;
+  text-align: center;
+  min-width: 0;
+}
+
+.gastos-kpi-pill .kpi-lbl {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.gastos-kpi-pill .kpi-val {
+  font-size: 0.88rem;
+  font-weight: 900;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gastos-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 0.35rem;
+  align-items: center;
+  margin-bottom: 0.65rem;
+}
+
+.gastos-toolbar select.form-control {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 38px;
+  height: 38px;
+  padding: 0.25rem 0.4rem;
+  font-size: 0.79rem;
+}
+
+.gastos-toolbar .btn {
+  white-space: nowrap;
+  min-height: 38px;
+  padding: 0 0.65rem;
+}
+
+.gastos-stats-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  margin-bottom: 0.75rem;
+}
+
+.gastos-curr-title {
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 0.25rem;
+}
+
+.gastos-cards-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.42rem;
+}
+
+.gasto-card-compact {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-soft);
+  border-left: 4px solid var(--primary);
+  border-radius: var(--radius-sm);
+  padding: 0.52rem 0.62rem;
+  box-shadow: var(--shadow-sm);
+}
+
+.gasto-card-compact.tipo-ingreso { border-left-color: var(--success); }
+.gasto-card-compact.tipo-vencimiento { border-left-color: var(--warning); }
+.gasto-card-compact.tipo-transferencia { border-left-color: var(--teal); }
+.gasto-card-compact.tipo-pagotarjeta { border-left-color: var(--purple); }
+.gasto-card-compact.is-overdue { border-left-color: var(--danger); }
+
+.gasto-row-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.gasto-row-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.gasto-title {
+  font-weight: 800;
+  font-size: 0.9rem;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gasto-meta {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+  line-height: 1.3;
+}
+
+.gasto-row-right {
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.gasto-amount {
+  font-weight: 900;
+  font-size: 0.94rem;
+  line-height: 1.2;
+}
+
+.gasto-amount.income { color: var(--success); }
+.gasto-amount.transfer { color: var(--teal); }
+.gasto-amount.cardpay { color: var(--purple); }
+
+.gasto-row-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  margin-top: 0.35rem;
+  padding-top: 0.3rem;
+  border-top: 1px dashed var(--border-soft);
+}
+
+.gasto-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.gasto-badges .badge {
+  font-size: 0.66rem;
+  padding: 0.1rem 0.4rem;
+}
+
+.gasto-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  flex-shrink: 0;
+}
+
+.gasto-icon-btn {
+  background: var(--bg-surface-alt);
+  border: 1px solid var(--border-soft);
+  border-radius: 7px;
+  width: 30px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.82rem;
+  cursor: pointer;
+  color: var(--text-main);
+}
+
+.gasto-icon-btn.danger { color: var(--danger); }
+.gasto-icon-btn.success { color: var(--success); border-color: var(--success); background: var(--success-soft); }
+
+/* Cuentas y Tarjetas */
+.cuenta-card,
+.tarjeta-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-soft);
+  border-left: 5px solid var(--primary);
+  border-radius: var(--radius-md);
+  padding: 0.7rem 0.8rem;
+  box-shadow: var(--shadow-sm);
+}
+
+.cuenta-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.cuenta-name {
+  font-weight: 800;
+  font-size: 0.96rem;
+}
+
+.cuenta-type {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.cuenta-balance {
+  font-weight: 900;
+  font-size: 1.05rem;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.cuenta-balance.negative { color: var(--danger); }
+.cuenta-balance.positive { color: var(--success); }
+
+.cuenta-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.5rem;
+  padding-top: 0.45rem;
+  border-top: 1px dashed var(--border-soft);
+}
+
+.tarjeta-pending-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+/* Chip pickers táctiles */
+.chip-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.38rem 0.65rem;
+  min-height: 36px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border);
+  background: var(--bg-surface-alt);
+  color: var(--text-main);
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.chip-btn:hover {
+  border-color: var(--primary);
+}
+
+.chip-btn.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+
+.chip-btn.chip-btn-add {
+  border-style: dashed;
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.gas-cuotas-extra {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.4rem;
+}
+
+.fx-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.45rem;
+}
+
+.fx-row .form-group {
+  min-width: 0;
+}
+
+.cat-inline-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.35rem;
+  margin-top: 0.4rem;
+}
+
+.color-picker-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.color-swatch {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+}
+
+.color-swatch.active {
+  border-color: var(--text-main);
+  box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 4px var(--text-main);
+}
+
+/* Pago de tarjeta */
+.pt-items-list {
+  max-height: 210px;
+  overflow-y: auto;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-alt);
+  padding: 0.35rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.pt-item-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  padding: 0.38rem 0.5rem;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.pt-item-row input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  accent-color: var(--primary);
+}
+
+.pt-item-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.pt-item-amt {
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.pt-subtotal-box {
+  margin-top: 0.35rem;
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--primary);
+  text-align: right;
+}
+
+.pt-grand-total {
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0.35rem 0.65rem;
+  border-radius: var(--radius-sm);
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 900;
+  font-size: 1rem;
+}
+
+.cat-manage-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.cat-manage-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  background: var(--bg-surface-alt);
+  border: 1px solid var(--border-soft);
+  border-radius: 999px;
+  padding: 0.22rem 0.55rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.cat-manage-chip button {
+  background: none;
+  border: none;
+  color: var(--danger);
+  font-weight: 900;
+  cursor: pointer;
+  padding: 0 2px;
+  font-size: 0.9rem;
+  line-height: 1;
+}
+
+@media (max-width: 480px) {
+  .gastos-toolbar {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .gastos-toolbar #btnGastosAdd {
+    grid-column: 1 / -1;
+  }
+}

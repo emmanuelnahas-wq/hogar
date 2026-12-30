@@ -193,8 +193,16 @@
             monto: 32000, moneda: 'ARS', fecha_vencimiento: today, fecha_pago: '',
             pagado_por: 'demo@hogar.local', estado: 'pendiente', recurrente: true,
             archivo_id: '', archivo_nombre: '', notas: '', creado_por: 'demo@hogar.local',
-            actualizado_en: nowIso, activo: true
+            actualizado_en: nowIso, activo: true, cuenta_id: 'cta_efectivo_ars'
           }
+        ],
+        cuentas: [
+          { id: 'cta_efectivo_ars', nombre: 'Efectivo', tipo: 'efectivo', moneda: 'ARS', saldo_inicial: 0, dia_cierre: 0, dia_vencimiento: 0, color: '#059669', notas: '', activo: true }
+        ],
+        categorias: [
+          { id: 'gcat_hogar', nombre: 'Hogar', tipo: 'egreso', icono: '🏠', orden: 1, activo: true },
+          { id: 'gcat_servicios', nombre: 'Servicios', tipo: 'egreso', icono: '💡', orden: 2, activo: true },
+          { id: 'gcat_sueldo', nombre: 'Sueldo', tipo: 'ingreso', icono: '💼', orden: 30, activo: true }
         ]
       },
       notificaciones: [
@@ -214,7 +222,9 @@
     if (!d.listas) d.listas = { listas: [{ id: 'lista_super', nombre: 'Supermercado', icono: '🛒', color: '#0284c7', orden: 1, activo: true }], items: [] };
     if (!d.comidas) d.comidas = { menus: [], plan: [] };
     if (!d.mantenimiento) d.mantenimiento = { activos: [], mantenimientos: [] };
-    if (!d.gastos) d.gastos = { gastos: [] };
+    if (!d.gastos) d.gastos = { gastos: [], cuentas: [], categorias: [] };
+    if (!Array.isArray(d.gastos.cuentas)) d.gastos.cuentas = [];
+    if (!Array.isArray(d.gastos.categorias)) d.gastos.categorias = [];
     if (!d.files) d.files = {};
     return d;
   }
