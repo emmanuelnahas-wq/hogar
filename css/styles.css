@@ -3105,3 +3105,287 @@ textarea.form-control { min-height: 76px; resize: vertical; }
   color: var(--text-muted);
   font-weight: 700;
 }
+
+/* =========================================
+   V2.19: LISTAS JERÁRQUICAS Y COMIDAS (PLATOS)
+   ========================================= */
+.listas-tipo-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.65rem;
+  padding: 0.1rem 0.15rem;
+}
+
+.listas-tipo-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.listas-tipo-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.listas-tipo-title {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+.listas-accordion-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.lista-acc-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.lista-acc-card.expanded {
+  border-color: var(--primary);
+}
+
+.lista-acc-card.deadline-overdue {
+  border-left: 4px solid var(--danger);
+}
+
+.lista-acc-card.deadline-soon {
+  border-left: 4px solid var(--warning);
+}
+
+.lista-acc-card.archived {
+  opacity: 0.78;
+  background: var(--bg-surface-alt);
+}
+
+.lista-acc-head {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.65rem 0.65rem 0.65rem 0.7rem;
+  cursor: pointer;
+  user-select: none;
+}
+
+.lista-acc-card.expanded .lista-acc-head {
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--bg-surface-alt);
+}
+
+.lista-acc-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  padding: 0;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+
+.lista-acc-chevron {
+  display: inline-block;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+  transition: transform 0.18s ease;
+  flex-shrink: 0;
+  width: 14px;
+  text-align: center;
+}
+
+.lista-acc-card.expanded .lista-acc-chevron {
+  transform: rotate(90deg);
+  color: var(--primary);
+}
+
+.lista-acc-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.lista-acc-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.lista-acc-title {
+  font-weight: 800;
+  font-size: 0.96rem;
+  color: var(--text-main);
+  word-break: break-word;
+}
+
+.lista-acc-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  margin-top: 0.2rem;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.lista-acc-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  flex-shrink: 0;
+}
+
+.lista-acc-body {
+  padding: 0.7rem;
+}
+
+.lista-acc-share-line {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  margin-bottom: 0.55rem;
+}
+
+.lista-archived-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  background: var(--bg-surface-alt);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.45rem 0.65rem;
+  margin-bottom: 0.6rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.lista-complete-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  background: rgba(5, 150, 105, 0.08);
+  border: 1px solid rgba(5, 150, 105, 0.28);
+  border-radius: var(--radius-sm);
+  padding: 0.55rem 0.7rem;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--success);
+}
+
+.listas-archived-heading {
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  margin: 0.3rem 0.2rem 0.45rem;
+}
+
+.badge-deadline-overdue {
+  background: rgba(225, 29, 72, 0.14);
+  color: var(--danger);
+}
+
+.badge-deadline-soon {
+  background: rgba(217, 119, 6, 0.16);
+  color: #b45309;
+}
+
+.badge-deadline-ok {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.lista-done-wrap {
+  margin-top: 0.75rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border-soft);
+}
+
+/* Comidas: platos y editor de ingredientes */
+.comidas-plates-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.15rem 0.35rem 0.15rem 0.6rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.comidas-plates-control .qty-btn {
+  width: 26px;
+  height: 26px;
+  font-size: 0.95rem;
+}
+
+.comidas-plates-control .qty-val {
+  min-width: 18px;
+  text-align: center;
+  font-weight: 800;
+}
+
+.meal-slot-plates {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 0.14rem 0.42rem;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.menu-ing-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.menu-ing-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 68px 82px 32px;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.menu-ing-row .form-control {
+  padding: 0.4rem 0.5rem;
+  min-height: 36px;
+  font-size: 0.86rem;
+}
+
+.menu-ing-row .ing-qty {
+  text-align: center;
+}
+
+.hoy-list-row.clickable {
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  padding: 0.25rem 0.35rem;
+  margin: 0 -0.35rem;
+  transition: background-color 0.15s ease;
+}
+
+.hoy-list-row.clickable:hover {
+  background: var(--bg-surface-alt);
+}

@@ -11,7 +11,7 @@
   <link rel="manifest" href="./manifest.json?v=2.14" />
   <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-  <link rel="stylesheet" href="./css/styles.css?v=2.18" />
+  <link rel="stylesheet" href="./css/styles.css?v=2.19" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
@@ -48,7 +48,7 @@
             <div class="brand-icon"><img src="./icons/icon-192.png" alt="HOGAR" /></div>
           </button>
           <div class="brand-meta">
-            <button type="button" class="brand-title-btn" id="btnOpenSettingsTitle" title="Configuración de HOGAR">HOGAR <span class="brand-version" id="brandVersion">v2.18</span> <span class="brand-caret">▾</span></button>
+            <button type="button" class="brand-title-btn" id="btnOpenSettingsTitle" title="Configuración de HOGAR">HOGAR <span class="brand-version" id="brandVersion">v2.19</span> <span class="brand-caret">▾</span></button>
             <span class="header-sync-mini" id="headerSyncText" title="Toca para sincronizar">● Al día</span>
           </div>
         </div>
@@ -385,46 +385,30 @@
 
       <!-- ===== VISTA: LISTAS Y COMPRAS ===== -->
       <section id="view-listas" class="view-section">
-        <div class="card-header" style="margin-bottom:0.45rem">
-          <div class="subtab-bar" id="listasSubtabBar" style="margin-bottom:0;flex:1"></div>
-          <button type="button" class="btn btn-sm btn-outline" id="btnListaNew">+ Lista</button>
+        <div class="card-header" style="margin-bottom:0.45rem;gap:0.45rem">
+          <div class="subtab-bar" id="listasTiposBar" style="margin-bottom:0;flex:1"></div>
+          <button type="button" class="btn btn-sm btn-outline" id="btnListaTipoNew" style="flex-shrink:0">+ Tipo</button>
         </div>
 
-        <div class="card">
-          <div class="card-header" style="margin-bottom:0.55rem">
-            <div>
-              <div class="card-title" id="listasActiveTitle">Lista</div>
-              <div class="text-muted" id="listasShareInfo" style="font-size:0.78rem"></div>
+        <div class="listas-tipo-toolbar" id="listasTipoToolbar">
+          <div class="listas-tipo-info">
+            <div class="listas-tipo-title-row">
+              <span class="listas-tipo-title" id="listasTipoTitle">Listas</span>
+              <button type="button" class="icon-btn list-row-icon" id="btnListaTipoEdit" title="Editar tipo" aria-label="Editar tipo">✏️</button>
             </div>
-            <button type="button" class="btn btn-sm btn-outline" id="btnListaEdit">⚙️ Lista</button>
+            <div class="text-muted" id="listasTipoMeta" style="font-size:0.78rem"></div>
           </div>
-          <form id="listaQuickForm" class="list-quick-form">
-            <div class="list-quick-add">
-              <input type="text" id="listaQuickText" class="form-control" placeholder="Agregar ítem y pulsar Enter..." required autocomplete="off" />
-              <input type="text" id="listaQuickQty" class="form-control qty-input" placeholder="Cant." />
-              <button type="submit" class="btn btn-primary">+</button>
-            </div>
-            <div class="list-quick-row2">
-              <select id="listaQuickCat" class="form-control lista-cat-select" aria-label="Tipo de ítem"></select>
-            </div>
-          </form>
-
-          <div id="listaCatalogSuggestions" class="chip-row hidden" style="margin-bottom:0.65rem"></div>
-
-          <div id="listasFreqWrap" class="hidden" style="margin-bottom:0.75rem">
-            <div class="text-muted" style="font-size:0.76rem;font-weight:700;margin-bottom:0.3rem">⭐ Frecuentes (1 toque):</div>
-            <div id="listasFreqChips" class="chip-row"></div>
+          <div class="flex-wrap-gap" style="gap:0.35rem;flex-shrink:0">
+            <button type="button" class="btn btn-sm btn-outline hidden" id="btnListaToggleArchived"></button>
+            <button type="button" class="btn btn-sm btn-primary" id="btnListaNew">+ Nueva lista</button>
           </div>
+        </div>
 
-          <div id="listasPendingBox"></div>
+        <div id="listasAccordionWrap" class="listas-accordion-wrap"></div>
 
-          <div id="listasDoneWrap" class="hidden mt-2">
-            <div class="card-header" style="margin-bottom:0.45rem">
-              <span class="text-muted" style="font-weight:700">Tachados (<span id="listasDoneCount">0</span>)</span>
-              <button type="button" class="btn btn-sm btn-danger-soft" id="btnListaClearDone">Limpiar tachados</button>
-            </div>
-            <div id="listasDoneBox"></div>
-          </div>
+        <div id="listasArchivedSection" class="hidden mt-2">
+          <div class="listas-archived-heading">Archivadas (<span id="listasArchivedCount">0</span>)</div>
+          <div id="listasArchivedWrap" class="listas-accordion-wrap"></div>
         </div>
       </section>
 
@@ -451,9 +435,15 @@
               <button type="button" class="btn btn-sm btn-outline" id="btnComidasThisWeek">Hoy</button>
               <button type="button" class="icon-btn" id="btnComidasNextWeek" aria-label="Semana siguiente">›</button>
             </div>
-            <div class="flex-wrap-gap" style="margin-bottom:0.8rem">
+            <div class="flex-wrap-gap" style="margin-bottom:0.8rem;align-items:center">
+              <div class="comidas-plates-control" title="Cantidad de platos por defecto al agregar comidas">
+                <span>🍽️ Platos:</span>
+                <button type="button" class="qty-btn" id="btnComidasPlatesDec" aria-label="Menos platos">−</button>
+                <span class="qty-val" id="comidasDefaultPlatesVal">4</span>
+                <button type="button" class="qty-btn" id="btnComidasPlatesInc" aria-label="Más platos">+</button>
+              </div>
               <button type="button" class="btn btn-sm btn-purple-soft" id="btnComidasRandomWeek">🎲 Completar semana al azar</button>
-              <button type="button" class="btn btn-sm btn-teal" id="btnComidasSendSuper">🛒 Enviar ingredientes al Súper</button>
+              <button type="button" class="btn btn-sm btn-teal" id="btnComidasSendSuper">🛒 Crear lista en Súper</button>
             </div>
             <div id="comidasPlanGrid" class="cards-grid"></div>
           </div>
@@ -816,14 +806,34 @@
     </div>
   </div>
 
+  <div class="modal-backdrop" id="listaTipoModal" role="dialog" aria-modal="true">
+    <div class="modal-box modal-sm">
+      <div class="modal-header"><h3 class="modal-title" id="listaTipoModalTitle">Nuevo Tipo de Lista</h3><button type="button" class="icon-btn" data-close-modal="listaTipoModal">&times;</button></div>
+      <form id="listaTipoForm">
+        <input type="hidden" id="listaTipoId" />
+        <div class="form-grid">
+          <div class="form-group"><label for="listaTipoIcono">Ícono</label><input type="text" id="listaTipoIcono" class="form-control" value="📁" maxlength="4" /></div>
+          <div class="form-group"><label for="listaTipoColor">Color</label><input type="color" id="listaTipoColor" class="form-control" value="#0284c7" style="padding:0.2rem;min-height:42px" /></div>
+          <div class="form-group full"><label for="listaTipoNombre">Nombre *</label><input type="text" id="listaTipoNombre" class="form-control" required placeholder="Ej: Supermercado, Viajes, Regalos" /></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-danger-soft hidden" id="btnListaTipoDelete">Eliminar</button>
+          <button type="submit" class="btn btn-primary">Guardar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div class="modal-backdrop" id="listaModal" role="dialog" aria-modal="true">
     <div class="modal-box">
       <div class="modal-header"><h3 class="modal-title" id="listaModalTitle">Nueva Lista</h3><button type="button" class="icon-btn" data-close-modal="listaModal">&times;</button></div>
       <form id="listaForm">
         <input type="hidden" id="listaId" />
         <div class="form-grid">
+          <div class="form-group full"><label for="listaTipoSelect">Tipo de lista *</label><select id="listaTipoSelect" class="form-control" required></select></div>
           <div class="form-group"><label for="listaIcono">Ícono</label><input type="text" id="listaIcono" class="form-control" value="🛒" maxlength="4" /></div>
-          <div class="form-group"><label for="listaNombre">Nombre *</label><input type="text" id="listaNombre" class="form-control" required placeholder="Ej: Verdulería, Farmacia" /></div>
+          <div class="form-group"><label for="listaNombre">Nombre *</label><input type="text" id="listaNombre" class="form-control" required placeholder="Ej: Compra semanal, Asado sábado" /></div>
+          <div class="form-group full"><label for="listaFechaLimite">Fecha límite (opcional)</label><input type="date" id="listaFechaLimite" class="form-control" /></div>
           <div class="form-group full">
             <label for="listaShareMode">Visibilidad / Compartir con</label>
             <select id="listaShareMode" class="form-control">
@@ -871,7 +881,15 @@
           <div class="form-group full"><label for="menuNombre">Nombre del plato *</label><input type="text" id="menuNombre" class="form-control" required placeholder="Ej: Tarta de pollo" /></div>
           <div class="form-group"><label for="menuCategoria">Categoría</label><select id="menuCategoria" class="form-control"><option value="Carne">Carne</option><option value="Pollo">Pollo</option><option value="Pescado">Pescado</option><option value="Pastas">Pastas</option><option value="Vegetariano">Vegetariano</option><option value="Cuchara">Cuchara</option><option value="Ligero">Ligero</option><option value="Varios">Varios</option></select></div>
           <div class="form-group"><label for="menuMomento">Ideal para</label><select id="menuMomento" class="form-control"><option value="Almuerzo/Cena">Almuerzo / Cena</option><option value="Almuerzo">Solo Almuerzo</option><option value="Cena">Solo Cena</option></select></div>
-          <div class="form-group full"><label for="menuIngredientes">Ingredientes (separados por coma)</label><textarea id="menuIngredientes" class="form-control" placeholder="Ej: Pollo, papas, cebolla, limón"></textarea></div>
+          <div class="form-group"><label for="menuPorcionesBase">Rinde (platos)</label><input type="number" id="menuPorcionesBase" class="form-control" min="1" max="50" value="4" required /></div>
+          <div class="form-group full">
+            <div class="card-header" style="margin-bottom:0.35rem">
+              <label style="margin:0">Ingredientes y cantidad aproximada</label>
+              <button type="button" class="btn btn-xs btn-outline" id="btnMenuAddIng">+ Ingrediente</button>
+            </div>
+            <div id="menuIngRows" class="menu-ing-rows"></div>
+            <div class="text-muted" style="font-size:0.74rem;margin-top:0.25rem">Cantidades aproximadas para los platos base (se escalan al crear la lista de compras).</div>
+          </div>
           <div class="form-group full"><label for="menuNotas">Notas / receta corta</label><textarea id="menuNotas" class="form-control"></textarea></div>
         </div>
         <div class="modal-footer"><button type="button" class="btn btn-outline" data-close-modal="menuModal">Cancelar</button><button type="submit" class="btn btn-primary">Guardar</button></div>
@@ -887,6 +905,7 @@
         <div class="form-grid">
           <div class="form-group full"><label for="slotMenuSelect">Elegir de Base de Menús</label><select id="slotMenuSelect" class="form-control"></select></div>
           <div class="form-group full"><label for="slotMenuLibre">O escribir plato libre</label><input type="text" id="slotMenuLibre" class="form-control" placeholder="Ej: Sobras / Afuera" /></div>
+          <div class="form-group"><label for="slotPlatos">Cantidad de platos</label><input type="number" id="slotPlatos" class="form-control" min="1" max="50" value="4" /></div>
           <div class="form-group full"><label for="slotNotas">Notas</label><input type="text" id="slotNotas" class="form-control" /></div>
         </div>
         <div class="modal-footer"><button type="button" class="btn btn-danger-soft" id="btnSlotClear">Vaciar</button><button type="submit" class="btn btn-primary">Guardar</button></div>
@@ -1534,20 +1553,20 @@
     </div>
   </div>
 
-  <script src="./js/config.js"></script>
-  <script src="./js/storage.js"></script>
-  <script src="./js/api.js"></script>
-  <script src="./js/sync.js"></script>
-  <script src="./js/calendarSync.js"></script>
-  <script src="./js/ui.js"></script>
-  <script src="./js/modules/salud.js"></script>
-  <script src="./js/modules/agenda.js"></script>
-  <script src="./js/modules/listas.js"></script>
-  <script src="./js/modules/comidas.js"></script>
-  <script src="./js/modules/mantenimiento.js"></script>
-  <script src="./js/modules/gastos.js"></script>
-  <script src="./js/modules/usuarios.js"></script>
-  <script src="./js/push.js"></script>
-  <script src="./js/app.js"></script>
+  <script src="./js/config.js?v=2.19"></script>
+  <script src="./js/storage.js?v=2.19"></script>
+  <script src="./js/api.js?v=2.19"></script>
+  <script src="./js/sync.js?v=2.19"></script>
+  <script src="./js/calendarSync.js?v=2.19"></script>
+  <script src="./js/ui.js?v=2.19"></script>
+  <script src="./js/modules/salud.js?v=2.19"></script>
+  <script src="./js/modules/agenda.js?v=2.19"></script>
+  <script src="./js/modules/listas.js?v=2.19"></script>
+  <script src="./js/modules/comidas.js?v=2.19"></script>
+  <script src="./js/modules/mantenimiento.js?v=2.19"></script>
+  <script src="./js/modules/gastos.js?v=2.19"></script>
+  <script src="./js/modules/usuarios.js?v=2.19"></script>
+  <script src="./js/push.js?v=2.19"></script>
+  <script src="./js/app.js?v=2.19"></script>
 </body>
 </html>

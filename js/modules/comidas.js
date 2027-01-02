@@ -1,5 +1,5 @@
 /**
- * HOGAR — Módulo Comidas: Plan Semanal, Base de Menús y Sugerencias Aleatorias (js/modules/comidas.js)
+ * HOGAR — Módulo Comidas: Plan Semanal, Base de Menús y Cálculo de Ingredientes (js/modules/comidas.js v2.19)
  */
 (function () {
   'use strict';
@@ -9,16 +9,271 @@
   var UI = window.HogarUI;
 
   var DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+  var DEFAULT_PLATES_KEY = 'hogar_comidas_default_plates_v1';
+  var ING_UNITS = ['', 'g', 'kg', 'ml', 'L', 'u', 'paq', 'lata', 'atado', 'taza', 'cda', 'feta', 'tapa'];
+
   var getState = null;
   var onDataChanged = null;
   var activeSubtab = 'plan';
   var currentMondayISO = U.getMondayISO(new Date());
   var menuFilterCat = 'Todas';
   var menuSearch = '';
+  var defaultPlates = loadInitialDefaultPlates();
+
+  function loadInitialDefaultPlates() {
+    var saved = Number(U.safeGet(DEFAULT_PLATES_KEY));
+    if (saved >= 1 && saved <= 50) return Math.round(saved);
+    return 4;
+  }
+
+  function resolveDefaultPlatesFromState() {
+    var saved = Number(U.safeGet(DEFAULT_PLATES_KEY));
+    if (saved >= 1 && saved <= 50) {
+      defaultPlates = Math.round(saved);
+      return defaultPlates;
+    }
+    var st = getState ? getState() : null;
+    var activeUsers = st && Array.isArray(st.usuarios)
+      ? st.usuarios.filter(function (u) { return U.toBool(u.activo, true); }).length
+      : 0;
+    if (activeUsers >= 1 && activeUsers <= 12) {
+      defaultPlates = activeUsers;
+    } else {
+      defaultPlates = 4;
+    }
+    return defaultPlates;
+  }
+
+  function setDefaultPlates(nextVal) {
+    defaultPlates = Math.max(1, Math.min(50, Math.round(Number(nextVal) || 4)));
+    U.safeSet(DEFAULT_PLATES_KEY, String(defaultPlates));
+    var lbl = U.byId('comidasDefaultPlatesVal');
+    if (lbl) lbl.textContent = String(defaultPlates);
+  }
 
   function getComidasData() {
     var st = getState ? getState() : null;
     return (st && st.comidas) || { menus: [], plan: [] };
+  }
+
+  function normalizeUnitToken(rawUnit) {
+    var u = String(rawUnit || '').trim().toLowerCase().replace(/\.$/, '');
+    if (!u) return '';
+    if (u === 'g' || u === 'gr' || u === 'grs' || u === 'gramo' || u === 'gramos') return 'g';
+    if (u === 'kg' || u === 'kilo' || u === 'kilos' || u === 'kilogramo' || u === 'kilogramos') return 'kg';
+    if (u === 'ml' || u === 'cc' || u === 'mililitro' || u === 'mililitros') return 'ml';
+    if (u === 'l' || u === 'lt' || u === 'lts' || u === 'litro' || u === 'litros') return 'L';
+    if (u === 'u' || u === 'un' || u === 'unid' || u === 'unidad' || u === 'unidades') return 'u';
+    if (u === 'paq' || u === 'paquete' || u === 'paquetes') return 'paq';
+    if (u === 'lata' || u === 'latas') return 'lata';
+    if (u === 'atado' || u === 'atados') return 'atado';
+    if (u === 'taza' || u === 'tazas') return 'taza';
+    if (u === 'cda' || u === 'cdas' || u === 'cucharada' || u === 'cucharadas') return 'cda';
+    if (u === 'feta' || u === 'fetas') return 'feta';
+    if (u === 'tapa' || u === 'tapas') return 'tapa';
+    return u;
+  }
+
+  function parseNumberToken(s) {
+    var num = parseFloat(String(s || '').replace(',', '.'));
+    return isFinite(num) && num > 0 ? num : null;
+  }
+
+  function parseAmountAndUnit(rawAmt) {
+    var clean = String(rawAmt || '').trim();
+    if (!clean) return { cantidad: '', unidad: '' };
+    var m = clean.match(/^(\d+(?:[.,]\d+)?)\s*([a-zA-ZáéíóúÁÉÍÓÚñÑ.]+)?$/);
+    if (!m) return { cantidad: '', unidad: '' };
+    var num = parseNumberToken(m[1]);
+    if (num === null) return { cantidad: '', unidad: '' };
+    return { cantidad: num, unidad: normalizeUnitToken(m[2] || '') };
+  }
+
+  /**
+   * Parsea string de ingredientes soportando:
+   * - Canónico: "Carne para milanesa: 800 g"
+   * - Paréntesis: "Carne (800 g)"
+   * - Prefijo natural: "800 g carne", "4 huevos", "1,5 kg papas"
+   * - Texto libre: "Sal"
+   */
+  function parseIngredientsString(str) {
+    var raw = String(str || '').trim();
+    if (!raw) return [];
+    var parts = raw.replace(/(\d),(\d)/g, '$1.$2').split(/[,\n]/);
+    var out = [];
+
+    parts.forEach(function (part) {
+      var token = part.trim();
+      if (!token) return;
+
+      // 1) Formato canónico: Nombre: cantidad unidad
+      var colonIdx = token.indexOf(':');
+      if (colonIdx !== -1) {
+        var cName = token.slice(0, colonIdx).trim();
+        var cRest = token.slice(colonIdx + 1).trim();
+        var cParsed = parseAmountAndUnit(cRest);
+        if (cName) {
+          out.push({ nombre: cName, cantidad: cParsed.cantidad, unidad: cParsed.unidad });
+          return;
+        }
+      }
+
+      // 2) Formato paréntesis: Nombre (cantidad unidad)
+      var parenMatch = token.match(/^(.+?)\s*\(\s*(\d+(?:[.,]\d+)?\s*[a-zA-ZáéíóúÁÉÍÓÚñÑ.]*)\s*\)$/);
+      if (parenMatch) {
+        var pName = parenMatch[1].trim();
+        var pParsed = parseAmountAndUnit(parenMatch[2]);
+        if (pName && pParsed.cantidad !== '') {
+          out.push({ nombre: pName, cantidad: pParsed.cantidad, unidad: pParsed.unidad });
+          return;
+        }
+      }
+
+      // 3) Formato prefijo natural: "800 g carne" o "4 huevos"
+      var prefixMatch = token.match(/^(\d+(?:[.,]\d+)?)\s*(g|gr|grs|gramos?|kg|kilos?|ml|cc|l|lt|lts|litros?|u|un|unid|unidad(?:es)?|paq|paquetes?|latas?|atados?|tazas?|cdas?|cucharadas?|fetas?|tapas?)?\s+(.+)$/i);
+      if (prefixMatch) {
+        var nVal = parseNumberToken(prefixMatch[1]);
+        var nUnit = normalizeUnitToken(prefixMatch[2] || '');
+        var nName = prefixMatch[3].trim();
+        if (nName && nVal !== null) {
+          out.push({ nombre: nName, cantidad: nVal, unidad: nUnit });
+          return;
+        }
+      }
+
+      // 4) Texto libre sin cantidad
+      out.push({ nombre: token, cantidad: '', unidad: '' });
+    });
+
+    return out;
+  }
+
+  function serializeIngredientsRows(rows) {
+    return (rows || []).map(function (r) {
+      var nombre = String((r && r.nombre) || '').replace(/,/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!nombre) return '';
+      var qtyNum = parseNumberToken(r.cantidad);
+      var unit = normalizeUnitToken(r.unidad || '');
+      if (qtyNum === null) return nombre;
+      var qtyStr = Number.isInteger(qtyNum) ? String(qtyNum) : String(Math.round(qtyNum * 100) / 100);
+      return nombre + ': ' + qtyStr + (unit ? ' ' + unit : '');
+    }).filter(Boolean).join(', ');
+  }
+
+  function toBaseUnit(qty, unidad) {
+    var u = normalizeUnitToken(unidad);
+    if (u === 'kg') return { baseUnit: 'g', value: qty * 1000 };
+    if (u === 'L') return { baseUnit: 'ml', value: qty * 1000 };
+    if (u === '' || u === 'u') return { baseUnit: 'u', value: qty };
+    return { baseUnit: u, value: qty };
+  }
+
+  function formatCleanNumber(n) {
+    var rounded = Math.round(n * 100) / 100;
+    return Number.isInteger(rounded) ? String(rounded) : String(rounded).replace(/\.?0+$/, '');
+  }
+
+  function formatAggregatedQuantity(baseUnit, totalVal) {
+    if (baseUnit === 'g' || baseUnit === 'ml') {
+      var step = totalVal < 500 ? 10 : 50;
+      var rounded = Math.ceil((totalVal - 1e-9) / step) * step;
+      if (rounded >= 1000) {
+        var bigUnit = baseUnit === 'g' ? 'kg' : 'L';
+        return formatCleanNumber(rounded / 1000) + ' ' + bigUnit;
+      }
+      return String(rounded) + ' ' + baseUnit;
+    }
+    if (baseUnit === 'u') {
+      return String(Math.ceil(totalVal - 1e-9));
+    }
+    var ceilVal = Math.ceil(totalVal - 1e-9);
+    var pluralMap = {
+      lata: 'latas',
+      tapa: 'tapas',
+      feta: 'fetas',
+      atado: 'atados',
+      taza: 'tazas',
+      cda: 'cdas',
+      paq: 'paq'
+    };
+    var label = (ceilVal > 1 && pluralMap[baseUnit]) ? pluralMap[baseUnit] : baseUnit;
+    return String(ceilVal) + ' ' + label;
+  }
+
+  /**
+   * Agrega y escala los ingredientes de una semana según platos planificados vs porciones_base del menú.
+   */
+  function aggregateWeekIngredients(weekSlots, menus, fallbackPlates) {
+    var defPlates = Math.max(1, Number(fallbackPlates) || 4);
+    var menuById = {};
+    (menus || []).forEach(function (m) { menuById[m.id] = m; });
+
+    var buckets = {};
+    var missingRecipeCount = 0;
+
+    (weekSlots || []).forEach(function (slot) {
+      if (!slot || (!slot.menu_id && !slot.menu_nombre)) return;
+      var menu = slot.menu_id ? menuById[slot.menu_id] : null;
+      if (!menu || !menu.ingredientes) {
+        missingRecipeCount++;
+        return;
+      }
+      var slotPlates = Math.max(1, Number(slot.platos) || defPlates);
+      var basePlates = Math.max(1, Number(menu.porciones_base) || 4);
+      var factor = slotPlates / basePlates;
+
+      parseIngredientsString(menu.ingredientes).forEach(function (ing) {
+        var cleanName = String(ing.nombre || '').trim();
+        if (!cleanName) return;
+        var key = cleanName.toLowerCase();
+        if (!buckets[key]) {
+          buckets[key] = { nombre: cleanName, units: {}, unquantCount: 0 };
+        }
+        if (ing.cantidad === '' || ing.cantidad === null || ing.cantidad === undefined) {
+          buckets[key].unquantCount++;
+        } else {
+          var conv = toBaseUnit(Number(ing.cantidad) * factor, ing.unidad);
+          if (!buckets[key].units[conv.baseUnit]) {
+            buckets[key].units[conv.baseUnit] = 0;
+          }
+          buckets[key].units[conv.baseUnit] += conv.value;
+        }
+      });
+    });
+
+    var items = [];
+    Object.keys(buckets).sort().forEach(function (key) {
+      var b = buckets[key];
+      var unitKeys = Object.keys(b.units);
+      var qtyParts = unitKeys.map(function (bu) {
+        return formatAggregatedQuantity(bu, b.units[bu]);
+      });
+      var finalQty = '';
+      if (qtyParts.length > 0) {
+        finalQty = qtyParts.join(' + ');
+      } else if (b.unquantCount >= 2) {
+        finalQty = String(b.unquantCount);
+      }
+      items.push({
+        texto: b.nombre,
+        cantidad: finalQty,
+        categoria: ''
+      });
+    });
+
+    items.sort(function (a, b) {
+      return a.texto.localeCompare(b.texto, 'es');
+    });
+
+    return { items: items, missingRecipeCount: missingRecipeCount };
+  }
+
+  function formatIngredientDisplay(ing) {
+    if (ing.cantidad === '' || ing.cantidad === null || ing.cantidad === undefined) {
+      return ing.nombre;
+    }
+    var qStr = formatCleanNumber(Number(ing.cantidad));
+    return ing.nombre + ' (' + qStr + (ing.unidad ? ' ' + ing.unidad : '') + ')';
   }
 
   function switchSubtab(name) {
@@ -58,7 +313,6 @@
       return true;
     });
     if (!menus.length) {
-      // Fallback ignorando exclusiones si la base es chica
       menus = getComidasData().menus.filter(function (m) {
         return !momento || !m.momento || m.momento === 'Almuerzo/Cena' || m.momento === momento;
       });
@@ -72,6 +326,9 @@
     var monDate = U.fromISO(currentMondayISO);
     var sunDate = new Date(monDate.getFullYear(), monDate.getMonth(), monDate.getDate() + 6);
     U.byId('comidasWeekLabel').textContent = U.formatDateEs(currentMondayISO) + ' - ' + U.formatDateEs(U.toISO(sunDate));
+
+    var lbl = U.byId('comidasDefaultPlatesVal');
+    if (lbl) lbl.textContent = String(defaultPlates);
 
     var todayISO = U.getTodayISO();
     var html = '';
@@ -93,6 +350,9 @@
             '<div class="meal-slot-value ' + (alm && alm.menu_nombre ? '' : 'empty') + '" data-comidas-action="edit-slot" data-dia="' + i + '" data-momento="Almuerzo">' +
               U.escapeHtml(alm && alm.menu_nombre ? alm.menu_nombre : 'Elegir plato...') +
             '</div>' +
+            (alm && alm.menu_nombre
+              ? '<span class="meal-slot-plates" data-comidas-action="edit-slot" data-dia="' + i + '" data-momento="Almuerzo" title="Cantidad de platos">🍽️ ' + (Number(alm.platos) || defaultPlates) + '</span>'
+              : '') +
             '<button type="button" class="icon-btn" style="min-width:36px;min-height:36px" data-comidas-action="random-slot" data-dia="' + i + '" data-momento="Almuerzo" title="Sugerir al azar">🎲</button>' +
           '</div>' +
           '<div class="meal-slot-row">' +
@@ -100,6 +360,9 @@
             '<div class="meal-slot-value ' + (cen && cen.menu_nombre ? '' : 'empty') + '" data-comidas-action="edit-slot" data-dia="' + i + '" data-momento="Cena">' +
               U.escapeHtml(cen && cen.menu_nombre ? cen.menu_nombre : 'Elegir plato...') +
             '</div>' +
+            (cen && cen.menu_nombre
+              ? '<span class="meal-slot-plates" data-comidas-action="edit-slot" data-dia="' + i + '" data-momento="Cena" title="Cantidad de platos">🍽️ ' + (Number(cen.platos) || defaultPlates) + '</span>'
+              : '') +
             '<button type="button" class="icon-btn" style="min-width:36px;min-height:36px" data-comidas-action="random-slot" data-dia="' + i + '" data-momento="Cena" title="Sugerir al azar">🎲</button>' +
           '</div>' +
         '</div>';
@@ -125,14 +388,17 @@
     }
 
     grid.innerHTML = list.map(function (m) {
+      var parsedIngs = parseIngredientsString(m.ingredientes || '');
+      var ingSummary = parsedIngs.map(formatIngredientDisplay).join(', ');
+      var basePlates = Math.max(1, Number(m.porciones_base) || 4);
       return (
         '<div class="card">' +
           '<div class="card-header" style="margin-bottom:0.35rem">' +
             '<div><div style="font-weight:800">' + U.escapeHtml(m.nombre) + '</div>' +
-            '<div class="text-muted">' + U.escapeHtml(m.momento || 'Almuerzo/Cena') + '</div></div>' +
+            '<div class="text-muted">' + U.escapeHtml(m.momento || 'Almuerzo/Cena') + ' · 🍽️ ' + basePlates + ' platos</div></div>' +
             '<span class="badge badge-pending">' + U.escapeHtml(m.categoria || 'Varios') + '</span>' +
           '</div>' +
-          (m.ingredientes ? '<div style="font-size:0.84rem;margin-bottom:0.65rem"><strong>Ingredientes:</strong> ' + U.escapeHtml(m.ingredientes) + '</div>' : '') +
+          (ingSummary ? '<div style="font-size:0.84rem;margin-bottom:0.65rem"><strong>Ingredientes:</strong> ' + U.escapeHtml(ingSummary) + '</div>' : '') +
           '<div class="flex-wrap-gap">' +
             '<button type="button" class="btn btn-sm btn-outline" data-comidas-action="edit-menu" data-id="' + U.escapeHtml(m.id) + '">Editar</button>' +
             '<button type="button" class="btn btn-sm btn-danger-soft" data-comidas-action="delete-menu" data-id="' + U.escapeHtml(m.id) + '">Eliminar</button>' +
@@ -147,6 +413,51 @@
     renderMenus();
   }
 
+  function buildIngredientRowEl(ing) {
+    ing = ing || { nombre: '', cantidad: '', unidad: '' };
+    var row = document.createElement('div');
+    row.className = 'menu-ing-row';
+    var unitVal = normalizeUnitToken(ing.unidad || '');
+    var unitOpts = ING_UNITS.map(function (u) {
+      var label = u || '—';
+      return '<option value="' + U.escapeHtml(u) + '"' + (unitVal === u ? ' selected' : '') + '>' + U.escapeHtml(label) + '</option>';
+    }).join('');
+    if (unitVal && ING_UNITS.indexOf(unitVal) === -1) {
+      unitOpts += '<option value="' + U.escapeHtml(unitVal) + '" selected>' + U.escapeHtml(unitVal) + '</option>';
+    }
+    var qtyVal = (ing.cantidad !== '' && ing.cantidad !== null && ing.cantidad !== undefined) ? String(ing.cantidad) : '';
+    row.innerHTML =
+      '<input type="text" class="form-control ing-name" placeholder="Ingrediente" value="' + U.escapeHtml(ing.nombre || '') + '" />' +
+      '<input type="number" step="0.01" min="0" class="form-control ing-qty" placeholder="Cant." value="' + U.escapeHtml(qtyVal) + '" />' +
+      '<select class="form-control ing-unit" aria-label="Unidad">' + unitOpts + '</select>' +
+      '<button type="button" class="icon-btn list-row-icon danger" data-comidas-action="remove-ing-row" title="Quitar">&times;</button>';
+    return row;
+  }
+
+  function renderMenuIngredientRows(ingredientsStr) {
+    var box = U.byId('menuIngRows');
+    if (!box) return;
+    box.innerHTML = '';
+    var parsed = parseIngredientsString(ingredientsStr || '');
+    if (!parsed.length) parsed = [{ nombre: '', cantidad: '', unidad: '' }];
+    parsed.forEach(function (ing) {
+      box.appendChild(buildIngredientRowEl(ing));
+    });
+  }
+
+  function collectMenuIngredientRows() {
+    var box = U.byId('menuIngRows');
+    if (!box) return '';
+    var rows = [];
+    box.querySelectorAll('.menu-ing-row').forEach(function (el) {
+      var nombre = (el.querySelector('.ing-name') || {}).value || '';
+      var cantidad = (el.querySelector('.ing-qty') || {}).value || '';
+      var unidad = (el.querySelector('.ing-unit') || {}).value || '';
+      if (nombre.trim()) rows.push({ nombre: nombre.trim(), cantidad: cantidad, unidad: unidad });
+    });
+    return serializeIngredientsRows(rows);
+  }
+
   function openMenuModal(id) {
     U.byId('menuForm').reset();
     if (id) {
@@ -157,11 +468,14 @@
       U.byId('menuNombre').value = m.nombre;
       U.byId('menuCategoria').value = m.categoria || 'Varios';
       U.byId('menuMomento').value = m.momento || 'Almuerzo/Cena';
-      U.byId('menuIngredientes').value = m.ingredientes || '';
+      U.byId('menuPorcionesBase').value = String(Math.max(1, Number(m.porciones_base) || 4));
+      renderMenuIngredientRows(m.ingredientes || '');
       U.byId('menuNotas').value = m.notas || '';
     } else {
       U.byId('menuModalTitle').textContent = 'Nuevo Menú';
       U.byId('menuId').value = '';
+      U.byId('menuPorcionesBase').value = String(defaultPlates || 4);
+      renderMenuIngredientRows('');
     }
     UI.openModal('menuModal');
   }
@@ -181,6 +495,7 @@
     }).join('');
 
     U.byId('slotMenuLibre').value = existing ? (existing.menu_nombre || '') : '';
+    U.byId('slotPlatos').value = String(existing && existing.platos ? Math.max(1, Number(existing.platos)) : defaultPlates);
     U.byId('slotNotas').value = existing ? (existing.notas || '') : '';
     UI.openModal('slotModal');
   }
@@ -207,6 +522,23 @@
       renderPlan();
     });
 
+    var btnPlatesDec = U.byId('btnComidasPlatesDec');
+    var btnPlatesInc = U.byId('btnComidasPlatesInc');
+    if (btnPlatesDec) btnPlatesDec.addEventListener('click', function () { setDefaultPlates(defaultPlates - 1); });
+    if (btnPlatesInc) btnPlatesInc.addEventListener('click', function () { setDefaultPlates(defaultPlates + 1); });
+
+    var btnAddIng = U.byId('btnMenuAddIng');
+    if (btnAddIng) {
+      btnAddIng.addEventListener('click', function () {
+        var box = U.byId('menuIngRows');
+        if (!box) return;
+        var row = buildIngredientRowEl({ nombre: '', cantidad: '', unidad: '' });
+        box.appendChild(row);
+        var inp = row.querySelector('.ing-name');
+        if (inp) inp.focus();
+      });
+    }
+
     U.byId('btnComidasRandomWeek').addEventListener('click', function () {
       if (!getComidasData().menus.length) {
         UI.showToast('Agrega platos en "Base de Menús" primero.');
@@ -230,6 +562,7 @@
               momento: mom,
               menu_id: pick.id,
               menu_nombre: pick.nombre,
+              platos: defaultPlates,
               notas: ''
             });
           }
@@ -240,7 +573,7 @@
         return;
       }
       SYNC.mutate('comidas_savePlanBatch', { slots: batch });
-      UI.showToast('¡Se completaron ' + batch.length + ' comida(s) al azar!');
+      UI.showToast('¡Se completaron ' + batch.length + ' comida(s) al azar (' + defaultPlates + ' platos)!');
     });
 
     U.byId('btnComidasSendSuper').addEventListener('click', function () {
@@ -250,27 +583,28 @@
         UI.showToast('No hay comidas planificadas esta semana.');
         return;
       }
-      var ingSet = {};
-      var ingredients = [];
-      weekSlots.forEach(function (s) {
-        var menu = data.menus.find(function (m) { return m.id === s.menu_id; });
-        if (!menu || !menu.ingredientes) return;
-        String(menu.ingredientes).split(/[,\n]/).forEach(function (raw) {
-          var clean = raw.trim();
-          if (!clean) return;
-          var key = clean.toLowerCase();
-          if (ingSet[key]) return;
-          ingSet[key] = true;
-          ingredients.push(clean);
-        });
-      });
-      if (!ingredients.length) {
+      var agg = aggregateWeekIngredients(weekSlots, data.menus, defaultPlates);
+      if (!agg.items.length) {
         UI.showToast('Los menús de esta semana no tienen ingredientes cargados.');
         return;
       }
-      window.ListasModule.addIngredientsToSuper(ingredients).then(function (res) {
-        UI.showToast('Se enviaron ' + (res.added || 0) + ' ingrediente(s) nuevos a Supermercado');
-      }).catch(function (err) { UI.showToast(err.message); });
+      var mParts = currentMondayISO.split('-');
+      var listName = 'Menú sem. ' + mParts[2] + '/' + mParts[1];
+      var todayISO = U.getTodayISO();
+      var deadline = currentMondayISO >= todayISO ? currentMondayISO : todayISO;
+
+      window.ListasModule.createSuperListFromComidas({
+        nombre: listName,
+        fecha_limite: deadline,
+        items: agg.items
+      }).then(function (res) {
+        var extra = agg.missingRecipeCount
+          ? ' (' + agg.missingRecipeCount + ' plato(s) sin receta)'
+          : '';
+        UI.showToast('Lista "' + res.listName + '" creada con ' + res.added + ' ingrediente(s)' + extra, 4200);
+      }).catch(function (err) {
+        UI.showToast(err.message);
+      });
     });
 
     U.byId('btnComidasAddMenu').addEventListener('click', function () { openMenuModal(); });
@@ -287,6 +621,7 @@
       e.preventDefault();
       var menuId = U.byId('slotMenuSelect').value;
       var menuNombre = U.byId('slotMenuLibre').value.trim();
+      var platos = Math.max(1, Math.min(50, Number(U.byId('slotPlatos').value) || defaultPlates));
       UI.closeModal('slotModal');
       SYNC.mutate('comidas_setPlanSlot', {
         semana_inicio: currentMondayISO,
@@ -294,6 +629,7 @@
         momento: U.byId('slotMomento').value,
         menu_id: menuId,
         menu_nombre: menuNombre,
+        platos: platos,
         notas: U.byId('slotNotas').value.trim()
       });
       UI.showToast('Comida guardada');
@@ -306,7 +642,8 @@
         dia_semana: Number(U.byId('slotDia').value),
         momento: U.byId('slotMomento').value,
         menu_id: '',
-        menu_nombre: ''
+        menu_nombre: '',
+        platos: defaultPlates
       });
       UI.showToast('Casilla vaciada');
     });
@@ -315,13 +652,15 @@
       e.preventDefault();
       var idVal = U.byId('menuId').value;
       var isNew = !idVal;
+      var porcionesBase = Math.max(1, Math.min(50, Number(U.byId('menuPorcionesBase').value) || 4));
       var payload = {
         id: isNew ? U.uid('menu') : idVal,
         _isNew: isNew,
         nombre: U.byId('menuNombre').value.trim(),
         categoria: U.byId('menuCategoria').value,
         momento: U.byId('menuMomento').value,
-        ingredientes: U.byId('menuIngredientes').value.trim(),
+        porciones_base: porcionesBase,
+        ingredientes: collectMenuIngredientRows(),
         notas: U.byId('menuNotas').value.trim()
       };
       UI.closeModal('menuModal');
@@ -350,9 +689,10 @@
           momento: target.dataset.momento,
           menu_id: pick.id,
           menu_nombre: pick.nombre,
+          platos: defaultPlates,
           notas: ''
         });
-        UI.showToast('Sugerencia: ' + pick.nombre);
+        UI.showToast('Sugerencia: ' + pick.nombre + ' (' + defaultPlates + ' platos)');
       } else if (act === 'edit-menu') {
         openMenuModal(id);
       } else if (act === 'delete-menu') {
@@ -360,6 +700,21 @@
           SYNC.mutate('comidas_deleteMenu', { id: id });
           UI.showToast('Menú eliminado');
         });
+      } else if (act === 'remove-ing-row') {
+        var rowEl = target.closest('.menu-ing-row');
+        var box = U.byId('menuIngRows');
+        if (rowEl && box) {
+          if (box.querySelectorAll('.menu-ing-row').length > 1) {
+            rowEl.remove();
+          } else {
+            var n = rowEl.querySelector('.ing-name');
+            var q = rowEl.querySelector('.ing-qty');
+            var u = rowEl.querySelector('.ing-unit');
+            if (n) n.value = '';
+            if (q) q.value = '';
+            if (u) u.value = '';
+          }
+        }
       }
     });
   }
@@ -367,12 +722,18 @@
   function init(opts) {
     getState = opts.getState;
     onDataChanged = opts.onDataChanged;
+    resolveDefaultPlatesFromState();
     bindEvents();
   }
 
   window.ComidasModule = {
     init: init,
     render: render,
-    getTodayMeals: getTodayMeals
+    getTodayMeals: getTodayMeals,
+    _helpers: {
+      parseIngredientsString: parseIngredientsString,
+      serializeIngredientsRows: serializeIngredientsRows,
+      aggregateWeekIngredients: aggregateWeekIngredients
+    }
   };
 })();

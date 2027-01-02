@@ -58,8 +58,9 @@
     } else if (sc === 'lista' && hasAccess('listas')) {
       switchTab('listas');
       setTimeout(function () {
-        var inp = U.byId('listaQuickText');
-        if (inp) inp.focus();
+        if (window.ListasModule && window.ListasModule.focusQuickAdd) {
+          window.ListasModule.focusQuickAdd();
+        }
       }, 180);
     }
   }
@@ -384,6 +385,13 @@
         if (m.prox_fecha) push(String(m.prox_fecha).slice(0, 10), 'manto', 'Service · ' + (actById[m.activo_id] || '') + ': ' + m.titulo);
       });
     }
+    if (hasAccess('listas') && appState && appState.listas && Array.isArray(appState.listas.listas)) {
+      appState.listas.listas.forEach(function (l) {
+        if (!U.toBool(l.archivada, false) && l.fecha_limite) {
+          push(String(l.fecha_limite).slice(0, 10), 'task', (l.icono || '📝') + ' Lista: ' + l.nombre);
+        }
+      });
+    }
     return map;
   }
 
@@ -457,6 +465,7 @@
     var aSummary = hasAccess('agenda') && window.AgendaModule ? window.AgendaModule.getHoySummary() : { totalPendientes: 0, misTareas: [], proximosEventos: [] };
     var mAlerts = hasAccess('mantenimiento') && window.MantenimientoModule ? window.MantenimientoModule.getUpcomingAlerts() : [];
     var gAlerts = hasAccess('gastos') && window.GastosModule ? window.GastosModule.getUpcomingPayments() : [];
+    var lAlerts = hasAccess('listas') && window.ListasModule && window.ListasModule.getUpcomingLists ? window.ListasModule.getUpcomingLists() : [];
 
     renderHoyCalendar();
 
@@ -583,12 +592,16 @@
     }
     U.byId('hoyAgendaBody').innerHTML = renderHoyGroupedList(agGroups) || '<div class="text-muted">Sin tareas ni eventos pendientes.</div>';
 
-    // Vencimientos próximos (pagos + mantenimiento/seguro/VTV agrupados por día)
+    // Vencimientos próximos (pagos + mantenimiento/seguro/VTV + listas con fecha límite agrupados por día)
     var vencOverdue = [];
     var vencByDay = {};
     var vencByKm = [];
     function pushVenc(item, icon) {
-      var html = '<div class="hoy-list-row">' + icon + ' <strong>' + U.escapeHtml(item.title) + '</strong> · <span class="' + (item.level === 'danger' ? 'status-dot-danger' : 'status-dot-warn') + '">' + U.escapeHtml(item.detail) + '</span></div>';
+      var extraAttrs = item.listId
+        ? ' data-hoy-open-lista-id="' + U.escapeHtml(item.listId) + '" data-hoy-open-lista-tipo="' + U.escapeHtml(item.tipoId || '') + '"'
+        : '';
+      var cls = 'hoy-list-row' + (item.listId ? ' clickable' : '');
+      var html = '<div class="' + cls + '"' + extraAttrs + '>' + icon + ' <strong>' + U.escapeHtml(item.title) + '</strong> · <span class="' + (item.level === 'danger' ? 'status-dot-danger' : 'status-dot-warn') + '">' + U.escapeHtml(item.detail) + '</span></div>';
       var d = item.date ? String(item.date).slice(0, 10) : '';
       if (!d) vencByKm.push(html);
       else if (d < todayISO) vencOverdue.push(html);
@@ -599,6 +612,7 @@
     }
     gAlerts.forEach(function (g) { pushVenc(g, '💸'); });
     mAlerts.forEach(function (m) { pushVenc(m, '🚗'); });
+    lAlerts.forEach(function (l) { pushVenc(l, U.escapeHtml(l.icon || '📝')); });
     var vencGroups = [];
     if (vencOverdue.length) vencGroups.push({ label: 'Vencidos', cls: 'danger', items: vencOverdue });
     Object.keys(vencByDay).sort().forEach(function (iso) {
@@ -938,6 +952,16 @@
     }
 
     document.body.addEventListener('click', function (e) {
+      var listaLink = e.target.closest('[data-hoy-open-lista-id]');
+      if (listaLink) {
+        var lid = listaLink.dataset.hoyOpenListaId;
+        var tid = listaLink.dataset.hoyOpenListaTipo;
+        switchTab('listas');
+        if (window.ListasModule && window.ListasModule.openList) {
+          window.ListasModule.openList(tid, lid);
+        }
+        return;
+      }
       var notifEl = e.target.closest('.notif-item[data-notif-modulo]');
       if (!notifEl) return;
       var mod = notifEl.dataset.notifModulo || 'hoy';

@@ -278,6 +278,35 @@
           })
         };
       }
+      case 'listas_saveTipo': {
+        var tiposArr = Array.isArray(st.listas.tipos) ? st.listas.tipos : [];
+        var prevT = !p._isNew ? tiposArr.find(function (x) { return x.id === p.id; }) : null;
+        if (p._isNew || !prevT) {
+          return { label: 'nuevo tipo de lista', inverseOps: [{ action: 'listas_deleteTipo', payload: { id: p.id } }] };
+        }
+        return { label: 'editar tipo de lista', inverseOps: [{ action: 'listas_saveTipo', payload: Object.assign(clone(prevT), { _isNew: false }) }] };
+      }
+      case 'listas_deleteTipo': {
+        var tiposList = Array.isArray(st.listas.tipos) ? st.listas.tipos : [];
+        var dT = tiposList.find(function (x) { return x.id === p.id; });
+        if (!dT) return null;
+        var tLists = st.listas.listas.filter(function (x) { return x.tipo_id === p.id; });
+        var tListIds = {};
+        tLists.forEach(function (l) { tListIds[l.id] = true; });
+        var tItems = st.listas.items.filter(function (x) { return tListIds[x.lista_id]; });
+        var tOps = [{ action: 'listas_saveTipo', payload: Object.assign(clone(dT), { _isNew: false }) }];
+        tLists.forEach(function (l) { tOps.push({ action: 'listas_save', payload: Object.assign(clone(l), { _isNew: false }) }); });
+        tItems.forEach(function (it) { tOps.push({ action: 'listas_saveItem', payload: Object.assign(clone(it), { _isNew: false }) }); });
+        return { label: 'eliminar tipo "' + dT.nombre + '"', inverseOps: tOps };
+      }
+      case 'listas_toggleArchive': {
+        var archL = st.listas.listas.find(function (x) { return x.id === p.id; });
+        if (!archL) return null;
+        return {
+          label: p.archivada ? 'archivar "' + archL.nombre + '"' : 'restaurar "' + archL.nombre + '"',
+          inverseOps: [{ action: 'listas_toggleArchive', payload: { id: p.id, archivada: Boolean(archL.archivada) } }]
+        };
+      }
       case 'listas_save': {
         var prevL = !p._isNew ? st.listas.listas.find(function (x) { return x.id === p.id; }) : null;
         if (p._isNew || !prevL) {
@@ -552,10 +581,38 @@
         break;
 
       // --- Listas ---
+      case 'listas_saveTipo':
+        if (!Array.isArray(st.listas.tipos)) st.listas.tipos = [];
+        upsertInArray(st.listas.tipos, 'id', Object.assign({
+          icono: '📁', color: '#0284c7', orden: 10, creado_por: me, actualizado_en: nowIso, activo: true
+        }, p));
+        break;
+      case 'listas_deleteTipo': {
+        if (!Array.isArray(st.listas.tipos)) st.listas.tipos = [];
+        st.listas.tipos = st.listas.tipos.filter(function (x) { return x.id !== p.id; });
+        var removedIds = {};
+        st.listas.listas = st.listas.listas.filter(function (x) {
+          if (x.tipo_id === p.id) { removedIds[x.id] = true; return false; }
+          return true;
+        });
+        st.listas.items = st.listas.items.filter(function (x) { return !removedIds[x.lista_id]; });
+        break;
+      }
+      case 'listas_toggleArchive': {
+        var al = st.listas.listas.find(function (x) { return x.id === p.id; });
+        if (al) {
+          al.archivada = Boolean(p.archivada);
+          al.actualizado_en = nowIso;
+        }
+        break;
+      }
       case 'listas_save':
+        if (!Array.isArray(st.listas.tipos)) st.listas.tipos = [];
         upsertInArray(st.listas.listas, 'id', Object.assign({
+          tipo_id: (st.listas.tipos[0] && st.listas.tipos[0].id) || 'tipo_super',
           icono: '📝', color: '#0284c7', orden: 10, propietario: me,
-          compartida_con: 'todos', creado_por: me, actualizado_en: nowIso, activo: true
+          compartida_con: 'todos', fecha_limite: '', archivada: false,
+          creado_por: me, actualizado_en: nowIso, activo: true
         }, p));
         break;
       case 'listas_delete':
@@ -598,20 +655,24 @@
         st.listas.items.forEach(function (x) {
           if (x.lista_id === p.lista_id && !x.completado) seen[String(x.texto || '').toLowerCase()] = true;
         });
-        (p.textos || []).forEach(function (raw) {
-          var clean = String(raw || '').trim();
+        var rawItems = Array.isArray(p.items)
+          ? p.items
+          : (p.textos || []).map(function (t) { return { texto: t, cantidad: '', categoria: '' }; });
+        rawItems.forEach(function (entry) {
+          var clean = String((entry && entry.texto) || '').trim();
           var low = clean.toLowerCase();
           if (!clean || seen[low]) return;
           seen[low] = true;
-          var cat = catByText[low] || 'Comidas';
+          var cat = String((entry && entry.categoria) || '').trim() || catByText[low] || 'Comidas';
+          var qty = String((entry && entry.cantidad) || '').trim();
           st.listas.items.push({
-            id: U.uid('item'), lista_id: p.lista_id, texto: clean, cantidad: '',
+            id: (entry && entry.id) || U.uid('item'), lista_id: p.lista_id, texto: clean, cantidad: qty,
             categoria: cat, completado: false, frecuente: false,
             creado_por: me, actualizado_en: nowIso, activo: true
           });
           if (!Object.prototype.hasOwnProperty.call(catByText, low)) {
-            upsertLocalCatalogo(st, clean, 'Comidas');
-            catByText[low] = 'Comidas';
+            upsertLocalCatalogo(st, clean, cat);
+            catByText[low] = cat;
           }
         });
         break;
@@ -621,7 +682,9 @@
       case 'comidas_saveMenu':
         upsertInArray(st.comidas.menus, 'id', Object.assign({
           creado_por: me, actualizado_en: nowIso, activo: true
-        }, p));
+        }, p, {
+          porciones_base: Math.max(1, Number(p.porciones_base) || 4)
+        }));
         break;
       case 'comidas_deleteMenu':
         st.comidas.menus = st.comidas.menus.filter(function (x) { return x.id !== p.id; });
@@ -633,6 +696,7 @@
           st.comidas.plan.push({
             id: sid, semana_inicio: p.semana_inicio, dia_semana: Number(p.dia_semana) || 0,
             momento: p.momento, menu_id: p.menu_id || '', menu_nombre: p.menu_nombre || '',
+            platos: Math.max(1, Number(p.platos) || 4),
             notas: p.notas || '', actualizado_por: me, actualizado_en: nowIso
           });
         }

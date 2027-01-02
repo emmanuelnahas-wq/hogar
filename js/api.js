@@ -143,28 +143,41 @@
         ]
       },
       listas: {
+        tipos: [
+          { id: 'tipo_super', nombre: 'Supermercado', icono: '🛒', color: '#0284c7', orden: 1, activo: true },
+          { id: 'tipo_farmacia', nombre: 'Farmacia', icono: '💊', color: '#0d9488', orden: 2, activo: true },
+          { id: 'tipo_ferreteria', nombre: 'Ferretería', icono: '🔧', color: '#d97706', orden: 3, activo: true },
+          { id: 'tipo_pendientes', nombre: 'Pendientes', icono: '✅', color: '#059669', orden: 4, activo: true }
+        ],
         listas: [
-          { id: 'lista_super', nombre: 'Supermercado', icono: '🛒', color: '#0284c7', orden: 1, activo: true },
-          { id: 'lista_farmacia', nombre: 'Farmacia', icono: '💊', color: '#0d9488', orden: 2, activo: true },
-          { id: 'lista_ferreteria', nombre: 'Ferretería', icono: '🔧', color: '#d97706', orden: 3, activo: true },
-          { id: 'lista_pendientes', nombre: 'Pendientes', icono: '✅', color: '#059669', orden: 4, activo: true }
+          { id: 'lista_super', tipo_id: 'tipo_super', nombre: 'Compra semanal', icono: '🛒', color: '#0284c7', orden: 1, fecha_limite: today, archivada: false, propietario: '', compartida_con: 'todos', activo: true },
+          { id: 'lista_super_may', tipo_id: 'tipo_super', nombre: 'Mayorista', icono: '📦', color: '#0284c7', orden: 2, fecha_limite: '', archivada: false, propietario: '', compartida_con: 'todos', activo: true },
+          { id: 'lista_farmacia', tipo_id: 'tipo_farmacia', nombre: 'General', icono: '💊', color: '#0d9488', orden: 1, fecha_limite: '', archivada: false, propietario: '', compartida_con: 'todos', activo: true },
+          { id: 'lista_ferreteria', tipo_id: 'tipo_ferreteria', nombre: 'General', icono: '🔧', color: '#d97706', orden: 1, fecha_limite: '', archivada: false, propietario: '', compartida_con: 'todos', activo: true },
+          { id: 'lista_pendientes', tipo_id: 'tipo_pendientes', nombre: 'General', icono: '✅', color: '#059669', orden: 1, fecha_limite: '', archivada: false, propietario: '', compartida_con: 'todos', activo: true }
         ],
         items: [
           { id: U.uid('item'), lista_id: 'lista_super', texto: 'Leche', cantidad: '2', categoria: 'Lácteos', completado: false, frecuente: true, creado_por: 'demo@hogar.local', actualizado_en: nowIso, activo: true },
-          { id: U.uid('item'), lista_id: 'lista_super', texto: 'Pan integral', cantidad: '1', categoria: 'Panadería', completado: false, frecuente: true, creado_por: 'demo@hogar.local', actualizado_en: nowIso, activo: true }
+          { id: U.uid('item'), lista_id: 'lista_super', texto: 'Pan integral', cantidad: '1', categoria: 'Panadería', completado: false, frecuente: true, creado_por: 'demo@hogar.local', actualizado_en: nowIso, activo: true },
+          { id: U.uid('item'), lista_id: 'lista_super_may', texto: 'Papel higiénico', cantidad: '2 paq', categoria: 'Limpieza', completado: false, frecuente: false, creado_por: 'demo@hogar.local', actualizado_en: nowIso, activo: true }
+        ],
+        catalogo: [
+          { id: 'cat_1', texto: 'Leche', categoria: 'Lácteos', usos: 5, activo: true },
+          { id: 'cat_2', texto: 'Pan integral', categoria: 'Panadería', usos: 4, activo: true },
+          { id: 'cat_3', texto: 'Papel higiénico', categoria: 'Limpieza', usos: 2, activo: true }
         ]
       },
       comidas: {
         menus: [
-          { id: 'menu_1', nombre: 'Milanesas con puré', categoria: 'Carne', momento: 'Almuerzo/Cena', ingredientes: 'Carne para milanesa, pan rallado, huevos, papas, manteca, leche', notas: '', activo: true },
-          { id: 'menu_2', nombre: 'Fideos con tuco', categoria: 'Pastas', momento: 'Almuerzo/Cena', ingredientes: 'Fideos, puré de tomate, carne picada, cebolla, queso rallado', notas: '', activo: true },
-          { id: 'menu_3', nombre: 'Pollo al horno con papas', categoria: 'Pollo', momento: 'Almuerzo/Cena', ingredientes: 'Pollo, papas, zanahoria, cebolla, limón', notas: '', activo: true },
-          { id: 'menu_4', nombre: 'Tarta de verduras', categoria: 'Vegetariano', momento: 'Almuerzo/Cena', ingredientes: 'Tapas de tarta, acelga, huevos, queso cremoso, cebolla', notas: '', activo: true },
-          { id: 'menu_5', nombre: 'Guiso de lentejas', categoria: 'Cuchara', momento: 'Almuerzo/Cena', ingredientes: 'Lentejas, papas, zanahoria, cebolla, tomate', notas: '', activo: true },
-          { id: 'menu_6', nombre: 'Pizza casera', categoria: 'Pastas', momento: 'Cena', ingredientes: 'Harina, levadura, salsa de tomate, muzzarella', notas: '', activo: true }
+          { id: 'menu_1', nombre: 'Milanesas con puré', categoria: 'Carne', momento: 'Almuerzo/Cena', porciones_base: 4, ingredientes: 'Carne para milanesa: 800 g, Pan rallado: 300 g, Huevos: 3 u, Papas: 1 kg, Manteca: 50 g, Leche: 200 ml', notas: '', activo: true },
+          { id: 'menu_2', nombre: 'Fideos con tuco', categoria: 'Pastas', momento: 'Almuerzo/Cena', porciones_base: 4, ingredientes: 'Fideos: 500 g, Puré de tomate: 500 g, Carne picada: 400 g, Cebolla: 1 u, Queso rallado: 100 g', notas: '', activo: true },
+          { id: 'menu_3', nombre: 'Pollo al horno con papas', categoria: 'Pollo', momento: 'Almuerzo/Cena', porciones_base: 4, ingredientes: 'Pollo: 1.2 kg, Papas: 1 kg, Zanahoria: 300 g, Cebolla: 2 u, Limón: 1 u', notas: '', activo: true },
+          { id: 'menu_4', nombre: 'Tarta de verduras', categoria: 'Vegetariano', momento: 'Almuerzo/Cena', porciones_base: 4, ingredientes: 'Tapas de tarta: 2 u, Acelga: 2 atado, Huevos: 4 u, Queso cremoso: 250 g, Cebolla: 1 u', notas: '', activo: true },
+          { id: 'menu_5', nombre: 'Guiso de lentejas', categoria: 'Cuchara', momento: 'Almuerzo/Cena', porciones_base: 4, ingredientes: 'Lentejas: 400 g, Papas: 500 g, Zanahoria: 250 g, Cebolla: 1 u, Tomate: 300 g', notas: '', activo: true },
+          { id: 'menu_6', nombre: 'Pizza casera', categoria: 'Pastas', momento: 'Cena', porciones_base: 4, ingredientes: 'Harina: 500 g, Levadura: 1 paq, Salsa de tomate: 300 g, Muzzarella: 400 g', notas: '', activo: true }
         ],
         plan: [
-          { id: 'cp_' + monday + '_d0_almuerzo', semana_inicio: monday, dia_semana: 0, momento: 'Almuerzo', menu_id: 'menu_1', menu_nombre: 'Milanesas con puré', notas: '' }
+          { id: 'cp_' + monday + '_d0_almuerzo', semana_inicio: monday, dia_semana: 0, momento: 'Almuerzo', menu_id: 'menu_1', menu_nombre: 'Milanesas con puré', platos: 4, notas: '' }
         ]
       },
       mantenimiento: {
@@ -220,7 +233,23 @@
 
   function ensureDemoShape(d) {
     if (!d.agenda) d.agenda = { tareas: [], eventos: [] };
-    if (!d.listas) d.listas = { listas: [{ id: 'lista_super', nombre: 'Supermercado', icono: '🛒', color: '#0284c7', orden: 1, activo: true }], items: [] };
+    if (!d.listas) {
+      d.listas = {
+        tipos: [{ id: 'tipo_super', nombre: 'Supermercado', icono: '🛒', color: '#0284c7', orden: 1, activo: true }],
+        listas: [{ id: 'lista_super', tipo_id: 'tipo_super', nombre: 'General', icono: '🛒', color: '#0284c7', orden: 1, fecha_limite: '', archivada: false, activo: true }],
+        items: [],
+        catalogo: []
+      };
+    }
+    if (!Array.isArray(d.listas.tipos) || !d.listas.tipos.length) {
+      d.listas.tipos = [{ id: 'tipo_super', nombre: 'Supermercado', icono: '🛒', color: '#0284c7', orden: 1, activo: true }];
+      (d.listas.listas || []).forEach(function (l) {
+        if (!l.tipo_id) l.tipo_id = 'tipo_super';
+        if (l.fecha_limite === undefined) l.fecha_limite = '';
+        if (l.archivada === undefined) l.archivada = false;
+      });
+    }
+    if (!Array.isArray(d.listas.catalogo)) d.listas.catalogo = [];
     if (!d.comidas) d.comidas = { menus: [], plan: [] };
     if (!d.mantenimiento) d.mantenimiento = { activos: [], mantenimientos: [] };
     if (!d.gastos) d.gastos = { gastos: [], cuentas: [], categorias: [], terceros: [] };
@@ -498,13 +527,42 @@
         return Promise.resolve({ ok: true });
 
       // --- Listas ---
+      case 'listas_saveTipo': {
+        var tipo = Object.assign({ id: payload.id || U.uid('tipo'), icono: '📁', color: '#0284c7', orden: 10, creado_por: me.email, actualizado_en: nowIso, activo: true }, payload);
+        var tIdx = d.listas.tipos.findIndex(function (x) { return x.id === tipo.id; });
+        if (tIdx !== -1) d.listas.tipos[tIdx] = tipo;
+        else d.listas.tipos.push(tipo);
+        saveDemoDB(d);
+        return Promise.resolve(tipo);
+      }
+      case 'listas_deleteTipo': {
+        var removedIds = {};
+        d.listas.tipos = d.listas.tipos.filter(function (x) { return x.id !== payload.id; });
+        d.listas.listas = d.listas.listas.filter(function (x) {
+          if (x.tipo_id === payload.id) { removedIds[x.id] = true; return false; }
+          return true;
+        });
+        d.listas.items = d.listas.items.filter(function (x) { return !removedIds[x.lista_id]; });
+        saveDemoDB(d);
+        return Promise.resolve({ ok: true });
+      }
       case 'listas_save': {
-        var lst = Object.assign({ id: payload.id || U.uid('lista'), icono: '📝', color: '#0284c7', orden: 10, activo: true }, payload);
+        var defaultTid = (d.listas.tipos[0] && d.listas.tipos[0].id) || 'tipo_super';
+        var lst = Object.assign({
+          id: payload.id || U.uid('lista'), tipo_id: defaultTid, icono: '📝', color: '#0284c7',
+          orden: 10, fecha_limite: '', archivada: false, activo: true
+        }, payload);
         var li = d.listas.listas.findIndex(function (x) { return x.id === lst.id; });
-        if (li !== -1) d.listas.listas[li] = lst;
+        if (li !== -1) d.listas.listas[li] = Object.assign({}, d.listas.listas[li], lst);
         else d.listas.listas.push(lst);
         saveDemoDB(d);
         return Promise.resolve(lst);
+      }
+      case 'listas_toggleArchive': {
+        var archL = d.listas.listas.find(function (x) { return x.id === payload.id; });
+        if (archL) { archL.archivada = Boolean(payload.archivada); archL.actualizado_en = nowIso; }
+        saveDemoDB(d);
+        return Promise.resolve(archL || {});
       }
       case 'listas_delete':
         d.listas.listas = d.listas.listas.filter(function (x) { return x.id !== payload.id; });
@@ -546,12 +604,17 @@
         d.listas.items.forEach(function (x) {
           if (x.lista_id === lid && !x.completado) seen[String(x.texto).toLowerCase()] = true;
         });
-        (payload.textos || []).forEach(function (t) {
-          var clean = String(t || '').trim();
+        var rawList = Array.isArray(payload.items)
+          ? payload.items
+          : (payload.textos || []).map(function (t) { return { texto: t, cantidad: '', categoria: '' }; });
+        rawList.forEach(function (entry) {
+          var clean = String((entry && entry.texto) || '').trim();
           if (!clean || seen[clean.toLowerCase()]) return;
           seen[clean.toLowerCase()] = true;
           d.listas.items.push({
-            id: U.uid('item'), lista_id: lid, texto: clean, cantidad: '', categoria: 'Comidas',
+            id: (entry && entry.id) || U.uid('item'), lista_id: lid, texto: clean,
+            cantidad: String((entry && entry.cantidad) || '').trim(),
+            categoria: String((entry && entry.categoria) || '').trim() || 'Comidas',
             completado: false, frecuente: false, creado_por: me.email, actualizado_en: nowIso, activo: true
           });
           added++;
@@ -562,7 +625,8 @@
 
       // --- Comidas ---
       case 'comidas_saveMenu': {
-        var mn = Object.assign({ id: payload.id || U.uid('menu'), activo: true, creado_por: me.email, actualizado_en: nowIso }, payload);
+        var mn = Object.assign({ id: payload.id || U.uid('menu'), porciones_base: 4, activo: true, creado_por: me.email, actualizado_en: nowIso }, payload);
+        mn.porciones_base = Math.max(1, Number(mn.porciones_base) || 4);
         var mi = d.comidas.menus.findIndex(function (x) { return x.id === mn.id; });
         if (mi !== -1) d.comidas.menus[mi] = mn;
         else d.comidas.menus.push(mn);
@@ -580,6 +644,7 @@
           d.comidas.plan.push({
             id: kId, semana_inicio: payload.semana_inicio, dia_semana: Number(payload.dia_semana),
             momento: payload.momento, menu_id: payload.menu_id || '', menu_nombre: payload.menu_nombre || '',
+            platos: Math.max(1, Number(payload.platos) || 4),
             notas: payload.notas || '', actualizado_por: me.email, actualizado_en: nowIso
           });
         }
@@ -594,6 +659,7 @@
             d.comidas.plan.push({
               id: sid, semana_inicio: s.semana_inicio, dia_semana: Number(s.dia_semana),
               momento: s.momento, menu_id: s.menu_id || '', menu_nombre: s.menu_nombre || '',
+              platos: Math.max(1, Number(s.platos) || 4),
               notas: s.notas || '', actualizado_por: me.email, actualizado_en: nowIso
             });
           }
