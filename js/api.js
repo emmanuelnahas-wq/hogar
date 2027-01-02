@@ -639,12 +639,15 @@
         return Promise.resolve({ ok: true });
       case 'comidas_setPlanSlot': {
         var kId = 'cp_' + payload.semana_inicio + '_d' + payload.dia_semana + '_' + String(payload.momento).toLowerCase().replace(/[^a-z]/g, '');
+        var mod = String(payload.modalidad || '').toLowerCase();
+        if (mod !== 'delivery' && mod !== 'afuera') mod = 'casa';
         d.comidas.plan = d.comidas.plan.filter(function (x) { return x.id !== kId; });
-        if (payload.menu_nombre || payload.menu_id) {
+        if (payload.menu_nombre || payload.menu_id || mod !== 'casa') {
           d.comidas.plan.push({
             id: kId, semana_inicio: payload.semana_inicio, dia_semana: Number(payload.dia_semana),
             momento: payload.momento, menu_id: payload.menu_id || '', menu_nombre: payload.menu_nombre || '',
             platos: Math.max(1, Number(payload.platos) || 4),
+            modalidad: mod,
             notas: payload.notas || '', actualizado_por: me.email, actualizado_en: nowIso
           });
         }
@@ -654,12 +657,15 @@
       case 'comidas_savePlanBatch':
         (payload.slots || []).forEach(function (s) {
           var sid = 'cp_' + s.semana_inicio + '_d' + s.dia_semana + '_' + String(s.momento).toLowerCase().replace(/[^a-z]/g, '');
+          var sMod = String(s.modalidad || '').toLowerCase();
+          if (sMod !== 'delivery' && sMod !== 'afuera') sMod = 'casa';
           d.comidas.plan = d.comidas.plan.filter(function (x) { return x.id !== sid; });
-          if (s.menu_nombre || s.menu_id) {
+          if (s.menu_nombre || s.menu_id || sMod !== 'casa') {
             d.comidas.plan.push({
               id: sid, semana_inicio: s.semana_inicio, dia_semana: Number(s.dia_semana),
               momento: s.momento, menu_id: s.menu_id || '', menu_nombre: s.menu_nombre || '',
               platos: Math.max(1, Number(s.platos) || 4),
+              modalidad: sMod,
               notas: s.notas || '', actualizado_por: me.email, actualizado_en: nowIso
             });
           }

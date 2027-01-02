@@ -200,6 +200,26 @@
     return String(ceilVal) + ' ' + label;
   }
 
+  function normalizeModalidad(val) {
+    var m = String(val || '').trim().toLowerCase();
+    if (m === 'delivery') return 'delivery';
+    if (m === 'afuera') return 'afuera';
+    return 'casa';
+  }
+
+  function isSlotOccupied(slot) {
+    return Boolean(slot && (slot.menu_nombre || normalizeModalidad(slot.modalidad) !== 'casa'));
+  }
+
+  function formatSlotMealLabel(slot) {
+    if (!slot) return '';
+    var mod = normalizeModalidad(slot.modalidad);
+    var name = String(slot.menu_nombre || '').trim();
+    if (mod === 'delivery') return name ? ('🛵 Delivery · ' + name) : '🛵 Delivery';
+    if (mod === 'afuera') return name ? ('🍽️ Fuera · ' + name) : '🍽️ Fuera de casa';
+    return name;
+  }
+
   /**
    * Agrega y escala los ingredientes de una semana según platos planificados vs porciones_base del menú.
    */
@@ -210,9 +230,14 @@
 
     var buckets = {};
     var missingRecipeCount = 0;
+    var skippedOutCount = 0;
 
     (weekSlots || []).forEach(function (slot) {
-      if (!slot || (!slot.menu_id && !slot.menu_nombre)) return;
+      if (!isSlotOccupied(slot)) return;
+      if (normalizeModalidad(slot.modalidad) !== 'casa') {
+        skippedOutCount++;
+        return;
+      }
       var menu = slot.menu_id ? menuById[slot.menu_id] : null;
       if (!menu || !menu.ingredientes) {
         missingRecipeCount++;
@@ -265,7 +290,7 @@
       return a.texto.localeCompare(b.texto, 'es');
     });
 
-    return { items: items, missingRecipeCount: missingRecipeCount };
+    return { items: items, missingRecipeCount: missingRecipeCount, skippedOutCount: skippedOutCount };
   }
 
   function formatIngredientDisplay(ing) {
@@ -301,8 +326,8 @@
     var alm = getSlot(monday, dayIdx, 'Almuerzo');
     var cen = getSlot(monday, dayIdx, 'Cena');
     return {
-      almuerzo: alm ? alm.menu_nombre : '',
-      cena: cen ? cen.menu_nombre : ''
+      almuerzo: formatSlotMealLabel(alm),
+      cena: formatSlotMealLabel(cen)
     };
   }
 
@@ -333,6 +358,29 @@
     var todayISO = U.getTodayISO();
     var html = '';
 
+    function renderSlotRowHTML(diaIdx, momento, slot) {
+      var mod = normalizeModalidad(slot && slot.modalidad);
+      var occupied = isSlotOccupied(slot);
+      var displayName = slot && slot.menu_nombre
+        ? slot.menu_nombre
+        : (mod === 'delivery' ? 'Delivery' : mod === 'afuera' ? 'Fuera de casa' : 'Elegir plato...');
+      var modeBadge = mod === 'delivery'
+        ? '<span class="meal-slot-mode mode-delivery">🛵 Delivery</span>'
+        : (mod === 'afuera' ? '<span class="meal-slot-mode mode-afuera">🍽️ Fuera</span>' : '');
+      return (
+        '<div class="meal-slot-row">' +
+          '<span class="meal-slot-label">' + momento + '</span>' +
+          '<div class="meal-slot-value ' + (occupied ? '' : 'empty') + '" data-comidas-action="edit-slot" data-dia="' + diaIdx + '" data-momento="' + momento + '">' +
+            modeBadge + U.escapeHtml(displayName) +
+          '</div>' +
+          (occupied
+            ? '<span class="meal-slot-plates" data-comidas-action="edit-slot" data-dia="' + diaIdx + '" data-momento="' + momento + '" title="Cantidad de platos">🍽️ ' + (Number(slot.platos) || defaultPlates) + '</span>'
+            : '') +
+          '<button type="button" class="icon-btn" style="min-width:36px;min-height:36px" data-comidas-action="random-slot" data-dia="' + diaIdx + '" data-momento="' + momento + '" title="Sugerir al azar">🎲</button>' +
+        '</div>'
+      );
+    }
+
     for (var i = 0; i < 7; i++) {
       var dObj = new Date(monDate.getFullYear(), monDate.getMonth(), monDate.getDate() + i);
       var iso = U.toISO(dObj);
@@ -345,26 +393,8 @@
             '<span>' + DIAS[i] + ' <span class="text-muted">' + dObj.getDate() + '/' + (dObj.getMonth() + 1) + '</span></span>' +
             (iso === todayISO ? '<span class="badge badge-teal">Hoy</span>' : '') +
           '</div>' +
-          '<div class="meal-slot-row">' +
-            '<span class="meal-slot-label">Almuerzo</span>' +
-            '<div class="meal-slot-value ' + (alm && alm.menu_nombre ? '' : 'empty') + '" data-comidas-action="edit-slot" data-dia="' + i + '" data-momento="Almuerzo">' +
-              U.escapeHtml(alm && alm.menu_nombre ? alm.menu_nombre : 'Elegir plato...') +
-            '</div>' +
-            (alm && alm.menu_nombre
-              ? '<span class="meal-slot-plates" data-comidas-action="edit-slot" data-dia="' + i + '" data-momento="Almuerzo" title="Cantidad de platos">🍽️ ' + (Number(alm.platos) || defaultPlates) + '</span>'
-              : '') +
-            '<button type="button" class="icon-btn" style="min-width:36px;min-height:36px" data-comidas-action="random-slot" data-dia="' + i + '" data-momento="Almuerzo" title="Sugerir al azar">🎲</button>' +
-          '</div>' +
-          '<div class="meal-slot-row">' +
-            '<span class="meal-slot-label">Cena</span>' +
-            '<div class="meal-slot-value ' + (cen && cen.menu_nombre ? '' : 'empty') + '" data-comidas-action="edit-slot" data-dia="' + i + '" data-momento="Cena">' +
-              U.escapeHtml(cen && cen.menu_nombre ? cen.menu_nombre : 'Elegir plato...') +
-            '</div>' +
-            (cen && cen.menu_nombre
-              ? '<span class="meal-slot-plates" data-comidas-action="edit-slot" data-dia="' + i + '" data-momento="Cena" title="Cantidad de platos">🍽️ ' + (Number(cen.platos) || defaultPlates) + '</span>'
-              : '') +
-            '<button type="button" class="icon-btn" style="min-width:36px;min-height:36px" data-comidas-action="random-slot" data-dia="' + i + '" data-momento="Cena" title="Sugerir al azar">🎲</button>' +
-          '</div>' +
+          renderSlotRowHTML(i, 'Almuerzo', alm) +
+          renderSlotRowHTML(i, 'Cena', cen) +
         '</div>';
     }
 
@@ -494,6 +524,12 @@
       return '<option value="' + U.escapeHtml(m.id) + '"' + (existing && existing.menu_id === m.id ? ' selected' : '') + '>' + U.escapeHtml(m.nombre) + '</option>';
     }).join('');
 
+    var mod = normalizeModalidad(existing && existing.modalidad);
+    U.byId('slotModalidad').value = mod;
+    document.querySelectorAll('#slotModalidadChips [data-val]').forEach(function (btn) {
+      btn.classList.toggle('active', btn.dataset.val === mod);
+    });
+
     U.byId('slotMenuLibre').value = existing ? (existing.menu_nombre || '') : '';
     U.byId('slotPlatos').value = String(existing && existing.platos ? Math.max(1, Number(existing.platos)) : defaultPlates);
     U.byId('slotNotas').value = existing ? (existing.notas || '') : '';
@@ -552,7 +588,7 @@
       for (var i = 0; i < 7; i++) {
         ['Almuerzo', 'Cena'].forEach(function (mom) {
           var existing = getSlot(currentMondayISO, i, mom);
-          if (existing && existing.menu_nombre) return;
+          if (isSlotOccupied(existing)) return;
           var pick = pickRandomMenu(used, mom);
           if (pick) {
             used[pick.id] = true;
@@ -563,6 +599,7 @@
               menu_id: pick.id,
               menu_nombre: pick.nombre,
               platos: defaultPlates,
+              modalidad: 'casa',
               notas: ''
             });
           }
@@ -585,7 +622,11 @@
       }
       var agg = aggregateWeekIngredients(weekSlots, data.menus, defaultPlates);
       if (!agg.items.length) {
-        UI.showToast('Los menús de esta semana no tienen ingredientes cargados.');
+        if (agg.skippedOutCount > 0 && agg.missingRecipeCount === 0) {
+          UI.showToast('Todas las comidas de esta semana son Delivery / Fuera de casa.');
+        } else {
+          UI.showToast('Los menús de esta semana no tienen ingredientes cargados.');
+        }
         return;
       }
       var mParts = currentMondayISO.split('-');
@@ -598,9 +639,10 @@
         fecha_limite: deadline,
         items: agg.items
       }).then(function (res) {
-        var extra = agg.missingRecipeCount
-          ? ' (' + agg.missingRecipeCount + ' plato(s) sin receta)'
-          : '';
+        var notes = [];
+        if (agg.missingRecipeCount) notes.push(agg.missingRecipeCount + ' sin receta');
+        if (agg.skippedOutCount) notes.push(agg.skippedOutCount + ' delivery/fuera omitidas');
+        var extra = notes.length ? ' (' + notes.join(' · ') + ')' : '';
         UI.showToast('Lista "' + res.listName + '" creada con ' + res.added + ' ingrediente(s)' + extra, 4200);
       }).catch(function (err) {
         UI.showToast(err.message);
@@ -617,10 +659,24 @@
       if (m) U.byId('slotMenuLibre').value = m.nombre;
     });
 
+    var modChips = U.byId('slotModalidadChips');
+    if (modChips) {
+      modChips.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-val]');
+        if (!btn) return;
+        var val = normalizeModalidad(btn.dataset.val);
+        U.byId('slotModalidad').value = val;
+        modChips.querySelectorAll('[data-val]').forEach(function (b) {
+          b.classList.toggle('active', b.dataset.val === val);
+        });
+      });
+    }
+
     U.byId('slotForm').addEventListener('submit', function (e) {
       e.preventDefault();
       var menuId = U.byId('slotMenuSelect').value;
       var menuNombre = U.byId('slotMenuLibre').value.trim();
+      var modalidad = normalizeModalidad(U.byId('slotModalidad').value);
       var platos = Math.max(1, Math.min(50, Number(U.byId('slotPlatos').value) || defaultPlates));
       UI.closeModal('slotModal');
       SYNC.mutate('comidas_setPlanSlot', {
@@ -630,6 +686,7 @@
         menu_id: menuId,
         menu_nombre: menuNombre,
         platos: platos,
+        modalidad: modalidad,
         notas: U.byId('slotNotas').value.trim()
       });
       UI.showToast('Comida guardada');
@@ -643,7 +700,8 @@
         momento: U.byId('slotMomento').value,
         menu_id: '',
         menu_nombre: '',
-        platos: defaultPlates
+        platos: defaultPlates,
+        modalidad: 'casa'
       });
       UI.showToast('Casilla vaciada');
     });
@@ -690,6 +748,7 @@
           menu_id: pick.id,
           menu_nombre: pick.nombre,
           platos: defaultPlates,
+          modalidad: 'casa',
           notas: ''
         });
         UI.showToast('Sugerencia: ' + pick.nombre + ' (' + defaultPlates + ' platos)');

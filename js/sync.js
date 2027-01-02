@@ -345,7 +345,7 @@
             action: 'comidas_setPlanSlot',
             payload: prevSlot
               ? clone(prevSlot)
-              : { semana_inicio: p.semana_inicio, dia_semana: p.dia_semana, momento: p.momento, menu_id: '', menu_nombre: '', notas: '' }
+              : { semana_inicio: p.semana_inicio, dia_semana: p.dia_semana, momento: p.momento, menu_id: '', menu_nombre: '', modalidad: 'casa', notas: '' }
           }]
         };
       }
@@ -355,7 +355,7 @@
           var prevB = st.comidas.plan.find(function (x) { return x.id === bSid; });
           return prevB
             ? clone(prevB)
-            : { semana_inicio: s.semana_inicio, dia_semana: s.dia_semana, momento: s.momento, menu_id: '', menu_nombre: '', notas: '' };
+            : { semana_inicio: s.semana_inicio, dia_semana: s.dia_semana, momento: s.momento, menu_id: '', menu_nombre: '', modalidad: 'casa', notas: '' };
         });
         if (!batchInv.length) return null;
         return { label: 'completar semana de comidas', inverseOps: [{ action: 'comidas_savePlanBatch', payload: { slots: batchInv } }] };
@@ -692,11 +692,14 @@
       case 'comidas_setPlanSlot': {
         var sid = 'cp_' + p.semana_inicio + '_d' + p.dia_semana + '_' + String(p.momento || '').toLowerCase().replace(/[^a-z]/g, '');
         st.comidas.plan = st.comidas.plan.filter(function (x) { return x.id !== sid; });
-        if (p.menu_nombre || p.menu_id) {
+        var sMod = String(p.modalidad || '').toLowerCase();
+        if (sMod !== 'delivery' && sMod !== 'afuera') sMod = 'casa';
+        if (p.menu_nombre || p.menu_id || sMod !== 'casa') {
           st.comidas.plan.push({
             id: sid, semana_inicio: p.semana_inicio, dia_semana: Number(p.dia_semana) || 0,
             momento: p.momento, menu_id: p.menu_id || '', menu_nombre: p.menu_nombre || '',
             platos: Math.max(1, Number(p.platos) || 4),
+            modalidad: sMod,
             notas: p.notas || '', actualizado_por: me, actualizado_en: nowIso
           });
         }

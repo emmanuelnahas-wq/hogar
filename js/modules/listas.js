@@ -411,7 +411,7 @@
       var freqs = isArchived ? [] : renderTipoFreqItems(tipoId, allListas, allItems, pendingLower);
 
       var groups = {};
-      pending.forEach(function (it) {
+      items.forEach(function (it) {
         var cat = String(it.categoria || '').trim() || 'Otros';
         if (!groups[cat]) groups[cat] = [];
         groups[cat].push(it);
@@ -424,27 +424,37 @@
         return a.localeCompare(b, 'es');
       });
 
-      var pendingHtml = '';
-      if (pending.length) {
-        pendingHtml = groupNames.map(function (cat) {
+      var itemsHtml = '';
+      if (items.length) {
+        var completeBannerHtml = (pending.length === 0 && done.length > 0 && !isArchived)
+          ? '<div class="lista-complete-banner" style="margin-bottom:0.6rem">' +
+              '<span>🎉 ¡Lista completa! Todo tachado.</span>' +
+              '<button type="button" class="btn btn-xs btn-outline" data-lista-action="toggle-archive" data-id="' + U.escapeHtml(lista.id) + '" data-val="1">📦 Archivar lista</button>' +
+            '</div>'
+          : '';
+        itemsHtml = completeBannerHtml + groupNames.map(function (cat) {
           var arr = groups[cat].slice().sort(function (a, b) {
+            var aDone = Boolean(a.completado);
+            var bDone = Boolean(b.completado);
+            if (aDone !== bDone) return aDone ? 1 : -1;
             return String(a.texto || '').localeCompare(String(b.texto || ''), 'es');
           });
+          var gPend = arr.filter(function (x) { return !x.completado; }).length;
+          var gTotal = arr.length;
+          var badgeHtml = gPend === 0
+            ? '<span class="badge badge-archived">✓ ' + gTotal + '</span>'
+            : (gPend < gTotal
+              ? '<span class="badge badge-pending">' + gPend + '/' + gTotal + '</span>'
+              : '<span class="badge badge-pending">' + gPend + '</span>');
           return (
             '<div class="list-group">' +
-              '<div class="list-group-header"><span>' + U.escapeHtml(cat) + '</span><span class="badge badge-pending">' + arr.length + '</span></div>' +
+              '<div class="list-group-header"><span>' + U.escapeHtml(cat) + '</span>' + badgeHtml + '</div>' +
               arr.map(itemRowHTML).join('') +
             '</div>'
           );
         }).join('');
-      } else if (done.length && !isArchived) {
-        pendingHtml =
-          '<div class="lista-complete-banner">' +
-            '<span>🎉 ¡Lista completa! Todo tachado.</span>' +
-            '<button type="button" class="btn btn-xs btn-outline" data-lista-action="toggle-archive" data-id="' + U.escapeHtml(lista.id) + '" data-val="1">📦 Archivar lista</button>' +
-          '</div>';
       } else {
-        pendingHtml = '<div class="empty-state" style="padding:0.9rem">Sin ítems pendientes todavía.</div>';
+        itemsHtml = '<div class="empty-state" style="padding:0.9rem">Sin ítems todavía.</div>';
       }
 
       var catOpts = getItemCatOptionsHtml('');
@@ -477,16 +487,10 @@
                     '</div>' +
                   '</div>'
                 : '')) +
-          pendingHtml +
-          (done.length
-            ? '<div class="lista-done-wrap">' +
-                '<div class="card-header" style="margin-bottom:0.4rem">' +
-                  '<span class="text-muted" style="font-weight:700;font-size:0.84rem">Tachados (' + done.length + ')</span>' +
-                  (!isArchived
-                    ? '<button type="button" class="btn btn-xs btn-danger-soft" data-lista-action="clear-done" data-list-id="' + U.escapeHtml(lista.id) + '">Limpiar tachados</button>'
-                    : '') +
-                '</div>' +
-                done.map(itemRowHTML).join('') +
+          itemsHtml +
+          (done.length && !isArchived
+            ? '<div class="lista-clear-done-bar">' +
+                '<button type="button" class="btn btn-xs btn-danger-soft" data-lista-action="clear-done" data-list-id="' + U.escapeHtml(lista.id) + '">Limpiar tachados (' + done.length + ')</button>' +
               '</div>'
             : '') +
         '</div>';

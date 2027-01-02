@@ -441,8 +441,17 @@
     var mealItems = [];
     if (hasAccess('comidas') && appState && appState.comidas) {
       (appState.comidas.plan || []).forEach(function (pl) {
-        if (pl.semana_inicio === selMon && Number(pl.dia_semana) === selDayIdx && pl.menu_nombre) {
-          mealItems.push({ type: 'event', label: '🍽️ ' + pl.momento + ': ' + pl.menu_nombre });
+        var mod = String(pl.modalidad || 'casa').toLowerCase();
+        var hasContent = Boolean(pl.menu_nombre || mod === 'delivery' || mod === 'afuera');
+        if (pl.semana_inicio === selMon && Number(pl.dia_semana) === selDayIdx && hasContent) {
+          var prefix = mod === 'delivery' ? '🛵 Delivery' : (mod === 'afuera' ? '🍽️ Fuera' : '🍽️');
+          var label = (mod === 'delivery' || mod === 'afuera')
+            ? (pl.menu_nombre ? prefix + ' · ' + pl.menu_nombre : prefix)
+            : ('🍽️ ' + pl.momento + ': ' + pl.menu_nombre);
+          if (mod === 'delivery' || mod === 'afuera') {
+            label = pl.momento + ': ' + label;
+          }
+          mealItems.push({ type: 'event', label: label });
         }
       });
     }

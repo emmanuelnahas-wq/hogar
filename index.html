@@ -11,7 +11,7 @@
   <link rel="manifest" href="./manifest.json?v=2.14" />
   <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-  <link rel="stylesheet" href="./css/styles.css?v=2.19" />
+  <link rel="stylesheet" href="./css/styles.css?v=2.20" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
@@ -48,7 +48,7 @@
             <div class="brand-icon"><img src="./icons/icon-192.png" alt="HOGAR" /></div>
           </button>
           <div class="brand-meta">
-            <button type="button" class="brand-title-btn" id="btnOpenSettingsTitle" title="Configuración de HOGAR">HOGAR <span class="brand-version" id="brandVersion">v2.19</span> <span class="brand-caret">▾</span></button>
+            <button type="button" class="brand-title-btn" id="btnOpenSettingsTitle" title="Configuración de HOGAR">HOGAR <span class="brand-version" id="brandVersion">v2.20</span> <span class="brand-caret">▾</span></button>
             <span class="header-sync-mini" id="headerSyncText" title="Toca para sincronizar">● Al día</span>
           </div>
         </div>
@@ -901,10 +901,18 @@
     <div class="modal-box modal-sm">
       <div class="modal-header"><h3 class="modal-title" id="slotModalTitle">Planificar comida</h3><button type="button" class="icon-btn" data-close-modal="slotModal">&times;</button></div>
       <form id="slotForm">
-        <input type="hidden" id="slotDia" /><input type="hidden" id="slotMomento" />
+        <input type="hidden" id="slotDia" /><input type="hidden" id="slotMomento" /><input type="hidden" id="slotModalidad" value="casa" />
         <div class="form-grid">
+          <div class="form-group full">
+            <label>Modalidad</label>
+            <div class="chip-picker chip-picker-3col" id="slotModalidadChips">
+              <button type="button" class="chip-btn active" data-val="casa">🏠 En casa</button>
+              <button type="button" class="chip-btn" data-val="delivery">🛵 Delivery</button>
+              <button type="button" class="chip-btn" data-val="afuera">🍽️ Fuera</button>
+            </div>
+          </div>
           <div class="form-group full"><label for="slotMenuSelect">Elegir de Base de Menús</label><select id="slotMenuSelect" class="form-control"></select></div>
-          <div class="form-group full"><label for="slotMenuLibre">O escribir plato libre</label><input type="text" id="slotMenuLibre" class="form-control" placeholder="Ej: Sobras / Afuera" /></div>
+          <div class="form-group full"><label for="slotMenuLibre">O escribir plato libre</label><input type="text" id="slotMenuLibre" class="form-control" placeholder="Ej: Sushi, Parrilla, Empanadas..." /></div>
           <div class="form-group"><label for="slotPlatos">Cantidad de platos</label><input type="number" id="slotPlatos" class="form-control" min="1" max="50" value="4" /></div>
           <div class="form-group full"><label for="slotNotas">Notas</label><input type="text" id="slotNotas" class="form-control" /></div>
         </div>
@@ -1553,20 +1561,20 @@
     </div>
   </div>
 
-  <script src="./js/config.js?v=2.19"></script>
-  <script src="./js/storage.js?v=2.19"></script>
-  <script src="./js/api.js?v=2.19"></script>
-  <script src="./js/sync.js?v=2.19"></script>
-  <script src="./js/calendarSync.js?v=2.19"></script>
-  <script src="./js/ui.js?v=2.19"></script>
-  <script src="./js/modules/salud.js?v=2.19"></script>
-  <script src="./js/modules/agenda.js?v=2.19"></script>
-  <script src="./js/modules/listas.js?v=2.19"></script>
-  <script src="./js/modules/comidas.js?v=2.19"></script>
-  <script src="./js/modules/mantenimiento.js?v=2.19"></script>
-  <script src="./js/modules/gastos.js?v=2.19"></script>
-  <script src="./js/modules/usuarios.js?v=2.19"></script>
-  <script src="./js/push.js?v=2.19"></script>
-  <script src="./js/app.js?v=2.19"></script>
+  <script src="./js/config.js?v=2.20"></script>
+  <script src="./js/storage.js?v=2.20"></script>
+  <script src="./js/api.js?v=2.20"></script>
+  <script src="./js/sync.js?v=2.20"></script>
+  <script src="./js/calendarSync.js?v=2.20"></script>
+  <script src="./js/ui.js?v=2.20"></script>
+  <script src="./js/modules/salud.js?v=2.20"></script>
+  <script src="./js/modules/agenda.js?v=2.20"></script>
+  <script src="./js/modules/listas.js?v=2.20"></script>
+  <script src="./js/modules/comidas.js?v=2.20"></script>
+  <script src="./js/modules/mantenimiento.js?v=2.20"></script>
+  <script src="./js/modules/gastos.js?v=2.20"></script>
+  <script src="./js/modules/usuarios.js?v=2.20"></script>
+  <script src="./js/push.js?v=2.20"></script>
+  <script src="./js/app.js?v=2.20"></script>
 </body>
 </html>
