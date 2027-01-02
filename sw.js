@@ -3,30 +3,30 @@
  * Cacheo offline con estrategia network-first para actualizaciones rápidas + soporte Push.
  */
 
-const CACHE_NAME = 'hogar-shell-v24';
+const CACHE_NAME = 'hogar-shell-v25';
 const APP_SHELL = [
   './',
   './index.html',
   './manifest.json?v=2.14',
-  './css/styles.css?v=2.20',
+  './css/styles.css?v=2.21',
   './icons/favicon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',
-  './js/config.js?v=2.20',
-  './js/storage.js?v=2.20',
-  './js/api.js?v=2.20',
-  './js/sync.js?v=2.20',
-  './js/calendarSync.js?v=2.20',
-  './js/ui.js?v=2.20',
-  './js/modules/salud.js?v=2.20',
-  './js/modules/agenda.js?v=2.20',
-  './js/modules/listas.js?v=2.20',
-  './js/modules/comidas.js?v=2.20',
-  './js/modules/mantenimiento.js?v=2.20',
-  './js/modules/gastos.js?v=2.20',
-  './js/modules/usuarios.js?v=2.20',
-  './js/push.js?v=2.20',
-  './js/app.js?v=2.20'
+  './js/config.js?v=2.21',
+  './js/storage.js?v=2.21',
+  './js/api.js?v=2.21',
+  './js/sync.js?v=2.21',
+  './js/calendarSync.js?v=2.21',
+  './js/ui.js?v=2.21',
+  './js/modules/salud.js?v=2.21',
+  './js/modules/agenda.js?v=2.21',
+  './js/modules/listas.js?v=2.21',
+  './js/modules/comidas.js?v=2.21',
+  './js/modules/mantenimiento.js?v=2.21',
+  './js/modules/gastos.js?v=2.21',
+  './js/modules/usuarios.js?v=2.21',
+  './js/push.js?v=2.21',
+  './js/app.js?v=2.21'
 ];
 
 self.addEventListener('install', function (event) {

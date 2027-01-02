@@ -151,6 +151,7 @@
     var pendingList = [];
 
     s.perfiles.forEach(function (p) {
+      if (!isPerfilFollowedByUser(p)) return;
       var ds = getAllActiveDoses(p).filter(function (d) { return d.date === today; });
       totalDoses += ds.length;
       ds.forEach(function (d) {
@@ -2178,10 +2179,16 @@
     var s = getSaludData();
     var out = [];
     var perfilById = {};
-    s.perfiles.forEach(function (p) { perfilById[p.id] = p.nombre; });
+    var perfilObjById = {};
+    s.perfiles.forEach(function (p) {
+      perfilById[p.id] = p.nombre;
+      perfilObjById[p.id] = p;
+    });
 
     s.medicaciones.forEach(function (m) {
       if (m.archivado) return;
+      var perfilObj = perfilObjById[m.perfil_id];
+      if (perfilObj && !isPerfilFollowedByUser(perfilObj)) return;
       var dParts = String(m.fecha_inicio || '').split('-').map(Number);
       var tParts = String(m.hora_inicio || '08:00').split(':').map(Number);
       if (dParts.length !== 3 || tParts.length < 2) return;
